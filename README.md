@@ -4,6 +4,10 @@ WebGIS informasi spasial Jakarta: setiap jawaban menampilkan peta atau angka bes
 
 Pertanyaan yang dijawab: **siapa yang bisa berjalan kaki ke halte Transjakarta, dan siapa yang belum?**
 
+![Tampilan dashboard Cek Jakarta: peta dengan rute Transjakarta dari Monas ke Ragunan, kotak hasil di kiri, chat di kanan bawah](docs/tampilan.png)
+
+*Contoh: bertanya "dari Monas ke Ragunan naik apa?" di chat. Rute digambar di peta, langkahnya tampil di kotak hasil. Peta dasar © OpenMapTiles, data © OpenStreetMap, disajikan OpenFreeMap.*
+
 Mau ikut mengembangkan? Baca [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Tahapan
