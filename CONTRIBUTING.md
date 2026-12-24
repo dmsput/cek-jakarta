@@ -16,6 +16,10 @@ Di panduan, `/mnt/e/webgis-indonesia` hanyalah contoh; ganti dengan lokasi folde
 2. *Fork*, buat cabang, lalu kirim *pull request* yang berisi satu perubahan.
 3. Jelaskan apa yang diubah dan bagaimana Anda mengujinya. Kalau menyentuh chat, jalankan `python scripts\uji_chat.py` (angka yang diharapkan mengikuti data Anda).
 
+## Menambah layanan warga
+
+Tambahkan berkas di `catatan/` (baris pertama judul `# Layanan: ...`, isi pendek, lalu `Sumber: <halaman resmi>`), tambahkan polanya di `LAYANAN` (`app/pengetahuan.py`), lalu jalankan `python scripts\indeks.py`. Nomor dan syarat harus dicocokkan dengan halaman resmi, disertai tanggal diperiksa.
+
 ## Aturan
 
 - Jangan unggah data, model, berkas `.env`, kunci, password, atau catatan pertanyaan pengguna (`data/belajar/`).

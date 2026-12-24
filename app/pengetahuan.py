@@ -192,6 +192,27 @@ def pejabat(pertanyaan):
     return {"topik": pertanyaan, "teks": teks, "kutipan": kutipan}
 
 
+# Layanan warga: dijawab persis dari catatan/ supaya nomor dan syaratnya tidak diubah model.
+LAYANAN = [(f"Layanan: {judul}", re.compile(pola)) for judul, pola in [
+    ("KTP-el hilang atau rusak", r"\bktp\b.*\b(hilang|rusak|patah|buram)\b|\b(hilang|rusak)\b.*\bktp\b"),
+    ("KTP-el baru", r"\b(buat|bikin|urus|mengurus|membuat|syarat|daftar|rekam|perekaman)\b.*\bktp\b|\bktp\b.*\b(baru|pertama|syarat)\b"),
+    ("Perpanjang SIM", r"\b(perpanjang|perpanjangan|biaya|syarat)\b.*\bsim\b|\bsim\b.*\b(keliling|perpanjang|mati|habis|kedaluwarsa|biaya)\b"),
+    ("Nomor darurat Jakarta", r"\b(nomor|telepon|telpon|call center|hubungi)\b.*\b(darurat|pemadam|damkar|polisi|kebakaran)\b"
+                              r"|\b(darurat|pemadam|damkar|polisi)\b.*\b(nomor|telepon|telpon)\b|\bambulans?\b|\bkebakaran\b.*\b(lapor|hubungi)\b"),
+    ("Pengaduan warga Jakarta", r"\b(lapor|melapor|laporkan|aduan|pengaduan|mengadu|komplain)\b"),
+]]
+
+
+def layanan(pertanyaan):
+    q = " ".join(kata(pertanyaan))
+    judul = next((j for j, pola in LAYANAN if pola.search(q)), None)
+    baris = baris_artikel("judul = ? ORDER BY urut", (judul,)) if judul else []
+    if not baris:
+        return None
+    teks = re.sub(r"\s*Sumber( \w+)?:\s*\S+", "", baris[0]["teks"]).strip()
+    return {"topik": pertanyaan, "teks": teks, "kutipan": [{**baris[0], "teks": teks, "diambil": "2026-12-24"}]}
+
+
 def cari_info(topik=""):
     """Keterangan umum tentang Jakarta dari artikel; model hanya boleh menjawab dari kutipan ini."""
     kutipan = cari(topik)

@@ -61,7 +61,8 @@ def artikel():
             if a["judul"] not in sudah:  # pengalihan bisa membuat judul ganda
                 sudah.add(a["judul"])
                 yield a["judul"], a["url"], a["diambil"], a["teks"]
-    for f in sorted(FOLDER.glob("*")):
+    # catatan/ ikut di repo (ditulis tangan); data/pengetahuan/ untuk catatan pribadi.
+    for f in sorted([*FOLDER.glob("*"), *(PROYEK / "catatan").glob("*.md")]):
         if f.suffix.lower() in (".md", ".txt") and f.name != "sudah.txt":
             judul, _, teks = f.read_text(encoding="utf-8").strip().partition("\n")
             sumber = re.search(r"(?mi)^Sumber:\s*(.+)$", teks)

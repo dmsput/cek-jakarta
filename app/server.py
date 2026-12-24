@@ -26,7 +26,7 @@ import pantau
 from info import cari_wilayah, halte_sekitar, info_halte, info_rute, tarif
 from lokasi import STASIUN, cek_lokasi, fasilitas, halte_tersibuk, ruang_hijau, saran, stasiun
 from lokasi import muat as muat_berkas
-from pengetahuan import cari, cari_info, kata, pejabat, ringkas, wisata
+from pengetahuan import cari, cari_info, kata, layanan, pejabat, ringkas, wisata
 from rute import cari_rute
 from terdekat import halte_terdekat
 
@@ -473,7 +473,7 @@ def jawab(pertanyaan, sesi=None):
         if giliran is not None:
             giliran.append([baru, {"role": "assistant", "content": teks}])
         return {"jawaban": teks, "data": []}
-    siap = pejabat(pertanyaan) or wisata(pertanyaan)
+    siap = pejabat(pertanyaan) or layanan(pertanyaan) or wisata(pertanyaan)
     if siap:
         teks = siap.pop("teks")
         if giliran is not None:

@@ -132,6 +132,8 @@ Yang bisa ditanyakan atau diklik:
 - "Kecamatan mana yang paling sedikit ruang hijaunya?" (batas bawah: hanya yang terpetakan).
 - "Ada gempa terbaru?", "ada peringatan cuaca ekstrem?", "tinggi muka air sekarang?" (perlu internet).
 
+- Layanan warga: "nomor darurat", "KTP hilang", "bikin KTP baru", "perpanjang SIM", "cara lapor jalan rusak". Dijawab persis dari berkas di `catatan/`.
+
 Belum ada: peta daerah rawan banjir (sumber dan izin pakainya belum jelas), posisi bus, dan kemacetan.
 
 Untuk pertanyaan umum tentang Jakarta, unduh artikel Wikipedia bahasa Indonesia (CC BY-SA 4.0) lalu buat indeksnya. Unduhan sengaja pelan sesuai batas Wikimedia dan bisa dilanjutkan kalau terputus:
