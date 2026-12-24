@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cek Jakarta</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+  <style>
+    html, body, #peta { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #hasil, #chat {
+      position: absolute; box-sizing: border-box; background: #fff; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25); font-size: 14px;
+    }
+    #hasil {
+      top: 56px; left: 12px; z-index: 1; width: max-content; max-width: min(340px, calc(100% - 70px));
+      max-height: calc(100% - 104px); overflow: auto; padding: 10px 14px;
+    }
+    #hasil[hidden] { display: none; }
+    #kanan {
+      position: absolute; top: 12px; right: 52px; z-index: 2; display: flex; flex-direction: column;
+      align-items: flex-end; gap: 8px;
+    }
+    #cuaca, #cctv {
+      background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 6px 10px;
+      font-size: 13px; max-width: 220px;
+    }
+    #cuaca[hidden], #cctv[hidden] { display: none; }
+    #cctv summary { cursor: pointer; white-space: nowrap; list-style: none; font-weight: 600; }
+    #cctv summary::-webkit-details-marker { display: none; }
+    #cctv select { width: 200px; margin-top: 6px; padding: 3px; font-size: 13px; }
+    #cctv small { display: block; margin-top: 6px; color: #555; font-size: 11px; }
+    #cctv details summary { font-weight: 400; margin-top: 6px; }
+    #cctv details div { max-height: 22vh; overflow: auto; width: 200px; }
+    #cctv details button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 0; cursor: pointer; font-size: 12px; }
+    .siaran { width: 280px; max-width: 100%; }
+    .siaran video { display: block; width: 100%; aspect-ratio: 4 / 3; background: #000; margin: 6px 0 2px; }
+    .siaran .keadaan { font-size: 12px; color: #c92a2a; font-weight: 600; }
+    .siaran small { display: block; color: #555; font-size: 11px; }
+    .maplibregl-ctrl-top-right { z-index: 4; }
+    #cuaca summary { cursor: pointer; white-space: nowrap; list-style: none; }
+    #cuaca summary::-webkit-details-marker { display: none; }
+    #cuaca ul { margin: 6px 0; padding: 0; list-style: none; }
+    #cuaca small { display: block; color: #555; font-size: 11px; }
+    #cuaca .awas { color: #c92a2a; font-weight: 600; margin-top: 4px; font-size: 12px; }
+    #hasil .daftar { max-height: 30vh; overflow: auto; margin: 4px 0; padding-left: 18px; max-width: 300px; }
+    #hasil .baris { margin: 6px 0; max-width: 310px; }
+    #hasil .baris b { display: block; }
+    #hasil h2 { font-size: 15px; margin: 0 24px 4px 0; }
+    #hasil section + section { border-top: 1px solid #ddd; margin-top: 10px; padding-top: 10px; }
+    #hasil table { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+    #hasil td, #hasil th { padding: 2px 8px 2px 0; text-align: right; vertical-align: top; }
+    #hasil td:first-child, #hasil th:first-child { text-align: left; }
+    #hasil td:not(:first-child):not(:last-child) { white-space: nowrap; }
+    #hasil small { display: block; margin-top: 6px; color: #555; max-width: 300px; }
+    #tutup { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 18px; cursor: pointer; }
+    .warna { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+    .skala { height: 8px; width: 240px; margin-top: 6px; background: linear-gradient(90deg, #b10026, #fc4e2a, #feb24c, #ffeda0, #f7fcf0); }
+    .ujung { display: flex; justify-content: space-between; width: 240px; font-size: 12px; }
+    .maplibregl-popup { z-index: 2; }
+    #chat { right: 12px; bottom: 34px; z-index: 3; width: min(310px, calc(100% - 24px)); padding: 8px 12px; }
+    #chat summary { cursor: pointer; font-weight: 600; }
+    #riwayat { max-height: 30vh; overflow: auto; margin: 6px 0; }
+    #riwayat .tanya { font-weight: 600; }
+    #chat small { color: #555; display: block; }
+    #riwayat .jawab { white-space: pre-line; }
+    #hasil ol { margin: 4px 0; padding-left: 22px; max-width: 320px; }
+    #hasil summary { cursor: pointer; margin-top: 6px; }
+    #chat form { display: flex; gap: 6px; }
+    #chat input { flex: 1; min-width: 0; padding: 6px; }
+    #baru { margin-top: 6px; font-size: 12px; border: 0; background: none; padding: 0; color: #1864ab; cursor: pointer; }
+    #kaki { font-size: 11px; margin-top: 4px; }
+    .angka { color: #555; margin: 2px 0 6px; }
+    .kutipan { margin: 4px 0; font-size: 13px; line-height: 1.4; max-width: 310px; max-height: 30vh; overflow: auto; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; width: 260px; }
+    .chips button { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid #adb5bd; background: #fff; cursor: pointer; }
+    .chips button.brt { border-color: #c92a2a; color: #c92a2a; font-weight: 600; }
+    .chips button[aria-pressed="true"] { background: #212529; border-color: #212529; color: #fff; }
+    #riwayat .calon { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+    #riwayat .calon button { text-align: left; padding: 5px 8px; cursor: pointer; }
+    #cari { position: absolute; top: 12px; left: 12px; z-index: 3; width: clamp(180px, calc(100% - 290px), 300px); }
+    #cari input {
+      box-sizing: border-box; width: 100%; padding: 8px 12px; border: 0; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25); font: inherit; font-size: 14px;
+    }
+    #cari ul {
+      list-style: none; margin: 4px 0 0; padding: 4px 0; background: #fff; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25); max-height: 50vh; overflow: auto;
+    }
+    #cari ul[hidden] { display: none; }
+    #cari li button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px; cursor: pointer; font-size: 14px; }
+    #cari li button:hover, #cari li button:focus { background: #f1f3f5; }
+    #cari li small { display: block; color: #666; font-size: 12px; }
+    .alat { position: relative; }
+    .alat button { font-size: 17px; }
+    #lapisan {
+      position: absolute; top: 0; right: 36px; background: #fff; border-radius: 8px; padding: 8px 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25); font-size: 13px; white-space: nowrap;
+    }
+    #lapisan[hidden] { display: none; }
+    #lapisan label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+    #lapisan .warna { border-radius: 50%; margin: 0; }
+    @media (max-width: 900px) { #hasil { max-height: 34%; } #riwayat { max-height: 24vh; } }
+    @media (max-width: 600px) { #kanan { flex-direction: row; align-items: flex-start; } #cari { top: 56px; width: calc(100% - 70px); } #hasil { top: 100px; } }
+  </style>
+</head>
+<body>
+  <div id="peta"></div>
+  <div id="kanan">
+  <details id="cuaca" hidden>
+    <summary title="Prakiraan cuaca BMKG"></summary>
+    <ul></ul>
+    <small></small>
+  </details>
+  <details id="cctv" hidden>
+    <summary>📹 CCTV</summary>
+    <div></div>
+  </details>
+  </div>
+  <div id="cari" hidden>
+    <input type="search" maxlength="80" autocomplete="off" placeholder="Cari tempat…" aria-label="Cari tempat">
+    <ul hidden></ul>
+  </div>
+  <aside id="hasil" hidden aria-live="polite">
+    <button type="button" id="tutup" aria-label="Tutup hasil">×</button>
+    <div id="isi"></div>
+  </aside>
+  <details id="chat" open hidden>
+    <summary>Cek Jakarta</summary>
+    <div id="riwayat" aria-live="polite"></div>
+    <form>
+      <input maxlength="500" placeholder="Tanyakan sesuatu…" aria-label="Pertanyaan">
+      <button>Tanya</button>
+    </form>
+    <button type="button" id="baru">Percakapan baru</button>
+    <small id="kaki">Jawaban bisa keliru; cek angka di kotak hasil. Pertanyaan gagal dicatat.</small>
+  </details>
+  <script>
+    // Peta mulai kosong. Lapisan dan kotak hasil muncul sesuai data yang dipakai menjawab.
+    const peta = new maplibregl.Map({
+      container: "peta",
+      style: "https://tiles.openfreemap.org/styles/positron",
+      center: [106.827, -6.2],
+      zoom: 10.5
+    });
+    peta.addControl(new maplibregl.NavigationControl());
+    peta.addControl(new maplibregl.ScaleControl(), "bottom-left");
+
+    const chat = document.getElementById("chat");
+    const riwayat = document.getElementById("riwayat");
+    const form = chat.querySelector("form");
+    const isian = form.querySelector("input");
+    const tombol = form.querySelector("button");
+    const hasilKotak = document.getElementById("hasil");
+    const hasilIsi = document.getElementById("isi");
+
+    const LAPISAN = ["jangkauan", "kecamatan", "kecamatan-garis", "halte", "rute", "titik", "area", "hijau"];
+    const WARNA = { 5: "#d9480f", 10: "#f59f00", 15: "#ffe066" };
+    const sumber = {};
+    let penanda = [];
+    let popup = null;
+
+    const angka = (n) => Number(n).toLocaleString("id-ID");
+
+    // Tiap hasil menyebut datanya dari mana dan dihitung bagaimana.
+    const WILAYAH = {
+      sumber: "Penduduk: model WorldPop 2026 (100 m, bukan sensus). Jalan dan batas kecamatan: OpenStreetMap. Halte: GTFS Transjakarta.",
+      cara: "Area yang bisa dicapai jalan kaki dari tiap halte (mesin rute Valhalla, 5,1 km/jam) digabung, lalu penduduk di dalamnya dijumlahkan. Frekuensi bus tidak diperhitungkan." };
+    const ANALISIS = {
+      ringkasan_jakarta: WILAYAH,
+      info_kecamatan: WILAYAH,
+      info_kota: WILAYAH,
+      peringkat_kecamatan: WILAYAH,
+      cari_rute: {
+        sumber: "Rute dan jadwal: GTFS Transjakarta (diunduh 24 Desember 2026). Jalan dan nama tempat: OpenStreetMap.",
+        cara: "Dicari gabungan tercepat dengan paling banyak 3 kali naik. Waktu di bus dari jadwal, menunggu dianggap 8 menit tiap naik, kemacetan tidak dihitung." },
+      halte_terdekat: {
+        sumber: "Halte: GTFS Transjakarta. Nama tempat dan jalan: OpenStreetMap.",
+        cara: "Jarak jalan kaki lewat jaringan jalan, diukur dari titik tengah lokasi, bukan dari pintu masuk." },
+      info_rute: {
+        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        cara: "Ditampilkan pola perjalanan tersering untuk tiap arah, sesuai kalender hari ini." },
+      info_halte: {
+        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        cara: "Peron dengan nama sama digabung, lalu dikumpulkan rute yang jadwalnya berlaku hari ini." },
+      halte_sekitar: {
+        sumber: "Halte dan rute: GTFS Transjakarta. Batas kelurahan dan kecamatan: OpenStreetMap.",
+        cara: "Halte yang titiknya di dalam batas wilayah (toleransi 40 m), atau dalam radius 500 m garis lurus untuk tempat lain. Peron bernama sama digabung." },
+      cek_lokasi: {
+        sumber: "Peta dan fasilitas: OpenStreetMap. Halte: GTFS Transjakarta. Penduduk: model WorldPop 2026. Cuaca: BMKG.",
+        cara: "Jarak lewat jaringan jalan kaki (Valhalla) ke titik tengah tiap tempat. Area biru: dicapai 10 menit jalan kaki." },
+      fasilitas: {
+        sumber: "OpenStreetMap; bisa belum lengkap, usang, atau tercatat ganda.",
+        cara: "Dihitung dari titik tengah fasilitas yang berada di dalam batas wilayah; yang ganda digabung." },
+      stasiun: {
+        sumber: "OpenStreetMap.",
+        cara: "Jarak lewat jaringan jalan kaki ke titik tengah stasiun, bukan ke pintu masuk." },
+      ruang_hijau: {
+        sumber: "Poligon taman, hutan, pemakaman, rumput, lahan tani, dan sejenisnya di OpenStreetMap. Penduduk: WorldPop 2026.",
+        cara: "Luas hijau di dalam batas kecamatan dibagi luas kecamatan dan jumlah penduduknya. Ini batas bawah." },
+      halte_tersibuk: {
+        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        cara: "Keberangkatan pukul 07.00–08.00 dijumlahkan dari semua pola rute; peron bernama sama digabung." },
+      gempa: {
+        sumber: "BMKG (data terbuka gempa dirasakan).",
+        cara: "Jarak garis lurus dari Monas ke pusat gempa." },
+      peringatan_cuaca: {
+        sumber: "BMKG (peringatan dini cuaca).",
+        cara: "Peringatan yang judulnya menyebut Jakarta, teks asli BMKG." },
+      tinggi_air: {
+        sumber: "Posko Banjir Dinas Sumber Daya Air DKI Jakarta.",
+        cara: "Tinggi muka air dan status siaga per pintu air atau pompa. Bukan peta daerah tergenang." },
+      cuaca: {
+        sumber: "BMKG (data terbuka prakiraan cuaca).",
+        cara: "Prakiraan yang jamnya terdekat, satu kelurahan sebagai wakil tiap kota. Bukan pengamatan langsung." },
+      cari_info: {
+        sumber: "Wikipedia bahasa Indonesia (lisensi CC BY-SA 4.0) dan catatan yang ditambahkan sendiri.",
+        cara: "Paragraf dicari menurut kata di pertanyaan; model merangkum hanya dari paragraf itu. Cek kutipannya." },
+      tarif: {
+        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        cara: "Tarif per rute dikelompokkan menurut jenis layanan." } };
+
+    // Semua teks dari model dan data dipasang lewat textContent, bukan HTML.
+    function unsur(tag, teks, induk, kelas) {
+      const e = document.createElement(tag);
+      if (teks !== null && teks !== undefined) e.textContent = teks;
+      if (kelas) e.className = kelas;
+      if (induk) induk.append(e);
+      return e;
+    }
+
+    function tabel(induk, judul, baris) {
+      const t = unsur("table", null, induk);
+      const kepala = unsur("tr", null, t);
+      judul.forEach((j) => unsur("th", j, kepala));
+      for (const isi of baris) {
+        const r = unsur("tr", null, t);
+        isi.forEach((s) => unsur("td", s, r));
+      }
+    }
+
+    function skala(induk) {
+      unsur("div", null, induk, "skala");
+      const ujung = unsur("div", null, induk, "ujung");
+      unsur("span", "0% terjangkau", ujung);
+      unsur("span", "100%", ujung);
+    }
+
+    const tambah = (tag, teks, kelas) => {
+      const e = unsur(tag, teks, riwayat, kelas);
+      riwayat.scrollTop = riwayat.scrollHeight;
+      return e;
+    };
+
+    // ---------- lapisan peta ----------
+
+    async function muatSumber(nama) {
+      const res = await fetch(`data/${nama}.geojson`);
+      if (!res.ok) throw new Error(`data/${nama}.geojson belum ada`);
+      sumber[nama] = await res.json();
+      peta.addSource(nama, { type: "geojson", data: sumber[nama] });
+    }
+
+    async function siapkanPeta() {
+      await Promise.all(["jangkauan", "kecamatan", "halte"].map(muatSumber));
+      const sembunyi = { visibility: "none" };
+      peta.addLayer({ id: "jangkauan", type: "fill", source: "jangkauan", layout: sembunyi, paint: {
+        "fill-color": ["match", ["get", "menit"], 5, WARNA[5], 10, WARNA[10], WARNA[15]],
+        "fill-opacity": 0.4 } });
+      peta.addLayer({ id: "kecamatan", type: "fill", source: "kecamatan", layout: sembunyi,
+        paint: { "fill-opacity": 0.6 } });
+      peta.addLayer({ id: "kecamatan-garis", type: "line", source: "kecamatan", layout: sembunyi,
+        paint: { "line-color": "#333", "line-width": 1.2 } });
+      peta.addLayer({ id: "halte", type: "circle", source: "halte", layout: sembunyi, paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 15, 7],
+        "circle-color": "#0b6e99", "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
+      peta.addSource("rute", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      peta.addLayer({ id: "rute", type: "line", source: "rute",
+        layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": ["get", "warna"], "line-width": ["get", "tebal"], "line-opacity": 0.85 } });
+      peta.addSource("titik", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      peta.addLayer({ id: "titik", type: "circle", source: "titik", layout: sembunyi, paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 2.5, 15, 5],
+        "circle-color": ["get", "warna"],
+        "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+
+      peta.on("click", "halte", (e) => {
+        if (peta.getLayer("lp-halte") && peta.getLayoutProperty("lp-halte", "visibility") !== "none") return;
+        const p = e.features[0].properties;
+        const isi = unsur("div", null);
+        unsur("strong", p.nama, isi);
+        unsur("div", "Rute: " + p.rute, isi);
+        bukaPopup(e.features[0].geometry.coordinates, isi);
+      });
+      peta.addSource("area", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      peta.addLayer({ id: "area", type: "fill", source: "area", layout: sembunyi,
+        paint: { "fill-color": "#1c7ed6", "fill-opacity": 0.18, "fill-outline-color": "#1c7ed6" } }, "halte");
+
+      // Klik peta kosong: tawarkan "Cek lokasi ini".
+      peta.on("click", (e) => {
+        const lapisan = ["halte", "titik", "kecamatan", "lp-halte", "lp-stasiun", "lp-air", "cctv", "cctv-kelompok"]
+          .filter((id) => peta.getLayer(id) && peta.getLayoutProperty(id, "visibility") !== "none");
+        if (lapisan.length && peta.queryRenderedFeatures(e.point, { layers: lapisan }).length) return;
+        const isi = unsur("div", null);
+        tombolCek(isi, e.lngLat);
+        bukaPopup(e.lngLat, isi);
+      });
+      peta.on("click", "titik", (e) => {
+        const p = e.features[0].properties;
+        const isi = unsur("div", null);
+        unsur("strong", p.nama, isi);
+        unsur("div", p.ket, isi);
+        bukaPopup(e.features[0].geometry.coordinates, isi);
+      });
+      peta.on("mouseenter", "titik", () => peta.getCanvas().style.cursor = "pointer");
+      peta.on("mouseleave", "titik", () => peta.getCanvas().style.cursor = "");
+      peta.on("click", "kecamatan", (e) => {
+        if (peta.queryRenderedFeatures(e.point, { layers: ["halte"] }).length) return;
+        const p = e.features[0].properties;
+        const isi = unsur("div", null);
+        unsur("strong", `${p.nama}, ${p.kota}`, isi);
+        unsur("div", `Penduduk: ${angka(p.penduduk)}`, isi);
+        unsur("div", `Dalam 10 menit dari BRT: ${angka(p.persen_brt)}%`, isi);
+        unsur("div", `Dalam 10 menit dari halte mana pun: ${angka(p.persen_semua)}%`, isi);
+        bukaPopup(e.lngLat, isi);
+      });
+      peta.on("mouseenter", "halte", () => peta.getCanvas().style.cursor = "pointer");
+      peta.on("mouseleave", "halte", () => peta.getCanvas().style.cursor = "");
+    }
+
+    function bukaPopup(letak, isi, opsi) {
+      popup?.remove();
+      popup = new maplibregl.Popup(opsi).setLngLat(letak).setDOMContent(isi).addTo(peta);
+    }
+
+    const tampak = (id) => peta.setLayoutProperty(id, "visibility", "visible");
+
+    function halte(jenis) {
+      peta.setFilter("halte", jenis ? ["in", jenis, ["get", "layanan"]] : null);
+      tampak("halte");
+    }
+
+    function kecamatan(nama, kolom) {
+      const saring = ["in", ["get", "nama"], ["literal", nama]];
+      for (const id of ["kecamatan", "kecamatan-garis"]) {
+        peta.setFilter(id, saring);
+        tampak(id);
+      }
+      peta.setPaintProperty("kecamatan", "fill-color", kolom
+        ? ["interpolate", ["linear"], ["get", kolom],
+           0, "#b10026", 25, "#fc4e2a", 50, "#feb24c", 75, "#ffeda0", 100, "#f7fcf0"]
+        : "#4c6ef5");
+      peta.setPaintProperty("kecamatan", "fill-opacity", kolom ? 0.6 : 0.08);
+    }
+
+    const fiturKecamatan = (syarat) => sumber.kecamatan.features.filter((f) => syarat(f.properties));
+
+    function perluas(batas, koordinat) {
+      if (typeof koordinat[0] === "number") batas.extend(koordinat);
+      else koordinat.forEach((k) => perluas(batas, k));
+    }
+
+    function gambarRute(garis, warna, tebal = 5) {
+      peta.getSource("rute").setData({ type: "FeatureCollection", features: garis.map((g, i) => ({
+        type: "Feature", properties: { warna: warna[i % warna.length], tebal }, geometry: { type: "LineString", coordinates: g } })) });
+      tampak("rute");
+    }
+
+    // Titik berwarna; "cari" dipakai untuk menyaring menurut rute.
+    function gambarTitik(daftar, batas) {
+      peta.getSource("titik").setData({ type: "FeatureCollection", features: daftar.map((x) => ({
+        type: "Feature", geometry: { type: "Point", coordinates: x.ll },
+        properties: { nama: x.nama, ket: x.ket || "", warna: x.warna || "#0b3d5c", cari: x.cari || "" } })) });
+      peta.setFilter("titik", null);
+      tampak("titik");
+      daftar.forEach((x) => batas.extend(x.ll));
+    }
+
+    function penandaAsal(ll, batas) {
+      penanda.push(new maplibregl.Marker({ color: "#c92a2a" }).setLngLat(ll).addTo(peta));
+      batas.extend(ll);
+    }
+
+    // ---------- cek lokasi (tanpa model, jadi tidak menunggu chat) ----------
+
+    function pesan(teks) {
+      bersihkan();
+      unsur("div", teks, hasilIsi, "angka");
+      hasilKotak.hidden = false;
+    }
+
+    let nomorCek = 0;
+    async function cek(lat, lon, nama = "") {
+      const nomor = ++nomorCek;
+      if (!(lat > -6.5 && lat < -5.9 && lon > 106.5 && lon < 107.1))
+        return pesan("Titik itu di luar Jakarta, jadi belum bisa dicek.");
+      pesan("Mengecek lokasi…");
+      try {
+        const hasil = await minta("api/lokasi", { lat, lon, nama });
+        if (nomor !== nomorCek) return;
+        if (!tampilkan(hasil.data, "")) pesan(hasil.jawaban);
+      } catch (e) {
+        if (nomor === nomorCek) pesan("Gagal: " + e.message);
+      }
+    }
+
+    function tombolCek(induk, letak, nama = "") {
+      const b = unsur("button", "📍 Cek lokasi ini", induk);
+      b.type = "button";
+      b.onclick = () => { popup?.remove(); cek(letak.lat, letak.lng, nama); };
+    }
+
+    // ---------- kotak cari ----------
+
+    const cariKotak = document.getElementById("cari");
+    const cariIsian = cariKotak.querySelector("input");
+    const cariDaftar = cariKotak.querySelector("ul");
+    let nomorCari = 0, jedaCari = 0;
+
+    function pilihTempat(x) {
+      cariIsian.value = x.nama;
+      cariDaftar.hidden = true;
+      peta.easeTo({ center: [x.lon, x.lat], zoom: 15, duration: 800 });
+      cek(x.lat, x.lon, x.nama);
+    }
+
+    cariIsian.oninput = () => {
+      clearTimeout(jedaCari);
+      const q = cariIsian.value.trim(), nomor = ++nomorCari;
+      if (q.length < 3) { cariDaftar.hidden = true; return; }
+      jedaCari = setTimeout(async () => {
+        let daftar = [], galat = "";
+        try { daftar = (await minta("api/cari", { q })).hasil; } catch (e) { galat = e.message; }
+        if (nomor !== nomorCari) return;
+        cariDaftar.replaceChildren();
+        for (const x of daftar) {
+          const b = unsur("button", x.nama, unsur("li", null, cariDaftar));
+          b.type = "button";
+          if (x.ket) unsur("small", x.ket, b);
+          b.onclick = () => pilihTempat(x);
+        }
+        if (!daftar.length) unsur("small", galat || "Tidak ditemukan.", unsur("li", null, cariDaftar)).style.padding = "6px 12px";
+        cariDaftar.hidden = false;
+      }, 300);
+    };
+    cariKotak.onkeydown = (e) => {
+      const tombolSaran = [...cariDaftar.querySelectorAll("button")];
+      const i = tombolSaran.indexOf(document.activeElement);
+      if (e.key === "Escape") cariDaftar.hidden = true;
+      else if (e.key === "Enter" && e.target === cariIsian) { e.preventDefault(); tombolSaran[0]?.click(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); tombolSaran[i + 1]?.focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); (tombolSaran[i - 1] || cariIsian).focus(); }
+    };
+    cariIsian.onfocus = () => { if (cariDaftar.children.length && cariIsian.value.trim().length >= 3) cariDaftar.hidden = false; };
+    document.addEventListener("click", (e) => { if (!cariKotak.contains(e.target)) cariDaftar.hidden = true; });
+
+    // ---------- tombol di peta: lokasi saya dan lapisan ----------
+
+    function alatPeta(teks, judul, aksi, isiLain) {
+      const wadah = unsur("div", null, null, "maplibregl-ctrl alat");
+      const b = unsur("button", teks, unsur("div", null, wadah, "maplibregl-ctrl-group"));
+      b.type = "button";
+      b.title = judul;
+      b.setAttribute("aria-label", judul);
+      b.onclick = aksi;
+      if (isiLain) wadah.append(isiLain);
+      return { onAdd: () => wadah, onRemove: () => wadah.remove() };
+    }
+
+    function lokasiSaya() {
+      if (!navigator.geolocation) return pesan("Browser ini tidak bisa membaca lokasi. Klik titiknya di peta.");
+      pesan("Membaca lokasi Anda…");
+      navigator.geolocation.getCurrentPosition(
+        (p) => cek(p.coords.latitude, p.coords.longitude, "lokasi Anda"),
+        (e) => pesan(e.code === 1 ? "Izin lokasi ditolak. Izinkan lokasi di browser, atau klik titiknya di peta."
+          : "Lokasi tidak bisa dibaca. Klik titiknya di peta."),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    }
+
+    const titikGeo = (daftar) => ({ type: "FeatureCollection", features: daftar.map((x) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: x.ll }, properties: x })) });
+    const bulat = (warna) => ({ "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 7],
+      "circle-color": warna, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 });
+
+    function sumberData(nama, data) {
+      if (peta.getSource(nama)) peta.getSource(nama).setData(data);
+      else peta.addSource(nama, { type: "geojson", data });
+    }
+    const pasang = (nama, jenis, sumberNama, paint) => {
+      if (!peta.getLayer(nama)) peta.addLayer({ id: nama, type: jenis, source: sumberNama, paint }, jenis === "fill" ? "halte" : "rute");
+    };
+
+    // Lapisan pilihan pengguna tetap tampil walau hasil di kotak berganti.
+    const PILIHAN = [
+      { id: "halte", label: "Halte Transjakarta", warna: "#0b6e99",
+        muat: async () => pasang("lp-halte", "circle", "halte", { ...bulat("#0b6e99"),
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1, 13, 3, 15, 7],
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 11, 0, 13, 1] }) },
+      { id: "stasiun", label: "Stasiun MRT, LRT, KRL", warna: "#6741d9", muat: async () => {
+        const { stasiun } = await (await fetch("api/stasiun")).json();
+        sumberData("lp-stasiun", titikGeo(stasiun.map((s) => ({ ll: [s.lon, s.lat], nama: "Stasiun " + s.nama, ket: s.jenis }))));
+        pasang("lp-stasiun", "circle", "lp-stasiun", bulat("#6741d9"));
+      } },
+      { id: "hijau", label: "Ruang hijau terpetakan", warna: "#2b8a3e", muat: async () => {
+        if (!peta.getSource("hijau")) peta.addSource("hijau", { type: "geojson", data: "data/hijau.geojson" });
+        pasang("lp-hijau", "fill", "hijau", { "fill-color": "#2b8a3e", "fill-opacity": 0.55 });
+      } },
+      { id: "air", label: "Pintu air (merah: siaga)", warna: "#1864ab", muat: async () => {
+        const res = await fetch("api/air");
+        const hasil = await res.json();
+        if (!res.ok) throw new Error(hasil.galat);
+        sumberData("lp-air", titikGeo(hasil.pintu.filter((x) => x.ll).map((x) =>
+          ({ ll: x.ll, nama: x.pintu, ket: `${x.cm} cm · ${x.status}`, siaga: x.status !== "Normal" }))));
+        pasang("lp-air", "circle", "lp-air", bulat(["case", ["get", "siaga"], "#c92a2a", "#1864ab"]));
+      } }
+    ];
+
+    function siapkanAlat() {
+      const panel = unsur("div", null, null);
+      panel.id = "lapisan";
+      panel.hidden = true;
+      for (const x of PILIHAN) {
+        const label = unsur("label", null, panel);
+        const centang = unsur("input", null, label);
+        centang.type = "checkbox";
+        unsur("span", null, label, "warna").style.background = x.warna;
+        label.append(x.label);
+        centang.onchange = async () => {
+          const lp = "lp-" + x.id;
+          if (!centang.checked) { peta.getLayer(lp) && peta.setLayoutProperty(lp, "visibility", "none"); return; }
+          try {
+            await x.muat();
+            peta.setLayoutProperty(lp, "visibility", centang.checked ? "visible" : "none");
+          } catch (e) {
+            centang.checked = false;
+            pesan("Gagal memuat lapisan: " + e.message);
+          }
+        };
+      }
+      peta.addControl(alatPeta("◎", "Lokasi saya", lokasiSaya));
+      peta.addControl(alatPeta("▤", "Lapisan", () => { panel.hidden = !panel.hidden; }, panel));
+      for (const id of ["lp-halte", "lp-stasiun", "lp-air"]) {
+        peta.on("click", id, (e) => {
+          const p = e.features[0].properties;
+          const [lng, lat] = e.features[0].geometry.coordinates;
+          const isi = unsur("div", null);
+          unsur("strong", p.nama, isi);
+          unsur("div", id === "lp-halte" ? "Rute: " + p.rute : p.ket, isi);
+          tombolCek(isi, { lng, lat }, p.nama);
+          bukaPopup([lng, lat], isi);
+        });
+        peta.on("mouseenter", id, () => peta.getCanvas().style.cursor = "pointer");
+        peta.on("mouseleave", id, () => peta.getCanvas().style.cursor = "");
+      }
+      cariKotak.hidden = false;
+      siapkanCctv();
+    }
+
+    // ---------- CCTV: siaran langsung dari server operator, hanya saat diklik ----------
+
+    const AKURASI = { landmark: "sekitar gerbang atau landmark (±300 m)", kelurahan: "titik tengah kelurahan (±2 km)",
+      ruas: "di ruas tol, menurut KM (±1 km)", segmen: "antara dua simpang susun, menurut KM (±2 km)",
+      "segmen-tengah": "tengah segmen (±2 km)", jalan: "di jalan yang disebut nama kamera" };
+    const PEMUTAR = { src: "https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js",
+      integrity: "sha384-OYXwUsBNRex9vwWB4Qxhv5BJQXmysScivKT6Q/AC3xiCOcczxtUcVMrTZ4DbM7M2" };
+    let siaran = null, pemutar = null;
+
+    function stopSiaran() {
+      if (!siaran) return;
+      clearTimeout(siaran.waktu);
+      siaran.hls?.destroy();
+      siaran.video.pause();
+      siaran.video.removeAttribute("src");
+      siaran.video.load();
+      siaran = null;
+    }
+
+    const muatPemutar = () => pemutar ||= new Promise((selesai, gagal) => {
+      const s = document.createElement("script");
+      s.src = PEMUTAR.src;
+      s.integrity = PEMUTAR.integrity;
+      s.crossOrigin = "anonymous";
+      s.onload = selesai;
+      s.onerror = () => { pemutar = null; s.remove(); gagal(new Error("pemutar tidak termuat")); };
+      document.head.append(s);
+    });
+
+    // Satu siaran pada satu waktu.
+    async function putar(video, keadaan, alamat) {
+      stopSiaran();
+      const ini = siaran = { video };
+      keadaan.textContent = "Menghubungkan ke kamera…";
+      const gagal = (teks) => { if (siaran === ini) { stopSiaran(); keadaan.textContent = teks; } };
+      video.addEventListener("playing", () => { clearTimeout(ini.waktu); keadaan.textContent = "● LIVE"; }, { once: true });
+      ini.waktu = setTimeout(() => gagal("Kamera tidak merespons. Coba lagi nanti."), 25000);
+      try { await muatPemutar(); } catch (e) { return gagal("Gagal: " + e.message); }
+      if (siaran !== ini) return;
+      if (window.Hls.isSupported()) {
+        const h = ini.hls = new window.Hls({ maxBufferLength: 8, capLevelToPlayerSize: true, lowLatencyMode: false });
+        let coba = 0;
+        h.on(window.Hls.Events.ERROR, (_e, d) => {
+          if (!d.fatal) return;
+          // Sebagian server baru menyalakan siaran setelah diminta, jadi daftar siarannya diulang.
+          if (coba < 4 && /manifest|levelEmpty/i.test(d.details || "")) {
+            coba++;
+            setTimeout(() => { if (siaran === ini) h.loadSource(alamat); }, 4000);
+          } else gagal("Siaran tidak bisa dimuat (kamera mungkin mati).");
+        });
+        h.loadSource(alamat);
+        h.attachMedia(video);
+      } else video.src = alamat;
+      video.play()?.catch(() => {});
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!siaran) return;
+      if (document.hidden) { siaran.video.pause(); siaran.hls?.stopLoad(); }
+      else { siaran.hls?.startLoad(); siaran.video.play()?.catch(() => {}); }
+    });
+
+    function isiKamera(k) {
+      const isi = unsur("div", null, null, "siaran");
+      unsur("strong", k.nama, isi);
+      unsur("div", k.ruas, isi);
+      const video = unsur("video", null, isi);
+      video.muted = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      video.setAttribute("aria-label", "Siaran langsung " + k.nama);
+      const keadaan = unsur("div", null, isi, "keadaan");
+      unsur("small", "Posisi perkiraan: " + (AKURASI[k.akurasi] || "belum dipetakan"), isi);
+      unsur("small", `Siaran dari server operator (${k.sumber}); tidak direkam di sini.`, isi);
+      if (k.halaman.startsWith("https://")) {
+        const a = unsur("a", "Halaman resmi sumber ↗", unsur("small", null, isi));
+        a.href = k.halaman;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
+      return { isi, putar: async () => {
+        keadaan.textContent = "Menghubungkan ke kamera…";
+        let alamat = k.stream;
+        // Alamat Jasa Marga diganti berkala, jadi ditanyakan dulu ke layanan.
+        if (alamat.startsWith("https://jmlive.jasamarga.com/")) {
+          try {
+            const res = await fetch(`api/cctv?id=${encodeURIComponent(k.id)}`);
+            if (res.ok) alamat = (await res.json()).stream;
+          } catch { /* pakai alamat tersimpan */ }
+        }
+        if (isi.isConnected) await putar(video, keadaan, alamat);
+      } };
+    }
+
+    function ikonKamera() {
+      const c = document.createElement("canvas");
+      c.width = c.height = 56;
+      const g = c.getContext("2d");
+      g.fillStyle = "#212529";
+      g.strokeStyle = "#fff";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(28, 28, 24, 0, 2 * Math.PI);
+      g.fill();
+      g.stroke();
+      g.fillStyle = "#fff";
+      g.fillRect(14, 20, 20, 16);
+      g.beginPath();
+      g.moveTo(34, 28);
+      g.lineTo(44, 19);
+      g.lineTo(44, 37);
+      g.fill();
+      return g.getImageData(0, 0, 56, 56);
+    }
+
+    async function siapkanCctv() {
+      const kotak = document.getElementById("cctv");
+      let kamera;
+      try {
+        const res = await fetch("data/cctv.json");
+        if (!res.ok) return;
+        kamera = await res.json();
+      } catch { return; }
+      const geo = (daftar) => titikGeo(daftar.filter((k) => k.ll));
+      const LAPIS = ["cctv-kelompok", "cctv-jumlah", "cctv"];
+      const sembunyi = { visibility: "none" };
+      peta.addImage("kamera", ikonKamera(), { pixelRatio: 2 });
+      // Kamera berdekatan digabung jadi satu lingkaran supaya peta tidak sumpek.
+      peta.addSource("cctv", { type: "geojson", data: geo(kamera.map((k, i) => ({ ll: k.ll, i }))),
+        cluster: true, clusterRadius: 40, clusterMaxZoom: 12 });
+      peta.addLayer({ id: "cctv-kelompok", type: "circle", source: "cctv", filter: ["has", "point_count"], layout: sembunyi,
+        paint: { "circle-color": "#212529", "circle-radius": 13, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+      peta.addLayer({ id: "cctv-jumlah", type: "symbol", source: "cctv", filter: ["has", "point_count"],
+        layout: { ...sembunyi, "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"],
+          "text-size": 12, "text-allow-overlap": true },
+        paint: { "text-color": "#fff" } });
+      peta.addLayer({ id: "cctv", type: "symbol", source: "cctv", filter: ["!", ["has", "point_count"]],
+        layout: { ...sembunyi, "icon-image": "kamera", "icon-allow-overlap": true,
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.75, 15, 1] } });
+
+      const isi = kotak.querySelector("div");
+      const pilih = unsur("select", null, isi);
+      pilih.setAttribute("aria-label", "Ruas CCTV");
+      const per = new Map();
+      for (const k of kamera) per.set(k.ruas, (per.get(k.ruas) || 0) + 1);
+      unsur("option", `Semua ruas (${kamera.length})`, pilih).value = "";
+      for (const [ruas, n] of [...per].sort()) unsur("option", `${ruas} (${n})`, pilih).value = ruas;
+      pilih.onchange = () => {
+        popup?.remove();
+        const dipilih = kamera.map((k, i) => ({ ...k, i })).filter((k) => !pilih.value || k.ruas === pilih.value);
+        peta.getSource("cctv").setData(geo(dipilih.map((k) => ({ ll: k.ll, i: k.i }))));
+        const batas = new maplibregl.LngLatBounds();
+        dipilih.forEach((k) => k.ll && batas.extend(k.ll));
+        if (!batas.isEmpty()) peta.fitBounds(batas, { maxZoom: 14, padding: 60, duration: 1200 });
+      };
+      unsur("small", "Klik ikon kamera untuk siaran langsung. Angka di lingkaran: jumlah kamera berdekatan.", isi);
+      const tanpa = kamera.filter((k) => !k.ll);
+      if (tanpa.length) {
+        const rinci = unsur("details", null, isi);
+        unsur("summary", `Tanpa posisi (${tanpa.length})`, rinci);
+        const daftar = unsur("div", null, rinci);
+        for (const k of tanpa) {
+          const b = unsur("button", k.nama, daftar);
+          b.type = "button";
+          b.onclick = () => {
+            const kartu = isiKamera(k);
+            bersihkan();
+            hasilIsi.append(kartu.isi);
+            hasilKotak.hidden = false;
+            kartu.putar();
+          };
+        }
+      }
+
+      peta.on("click", "cctv-kelompok", async (e) => {
+        const f = e.features[0];
+        const zoom = await peta.getSource("cctv").getClusterExpansionZoom(f.properties.cluster_id);
+        peta.easeTo({ center: f.geometry.coordinates, zoom: zoom + 0.5 });
+      });
+      peta.on("click", "cctv", (e) => {
+        const kartu = isiKamera(kamera[e.features[0].properties.i]);
+        bukaPopup(e.features[0].geometry.coordinates, kartu.isi, { maxWidth: "310px" });
+        popup.on("close", stopSiaran);
+        kartu.putar();
+      });
+      for (const id of ["cctv", "cctv-kelompok"]) {
+        peta.on("mouseenter", id, () => peta.getCanvas().style.cursor = "pointer");
+        peta.on("mouseleave", id, () => peta.getCanvas().style.cursor = "");
+      }
+      kotak.ontoggle = () => {
+        LAPIS.forEach((id) => peta.setLayoutProperty(id, "visibility", kotak.open ? "visible" : "none"));
+        if (!kotak.open && siaran) { popup?.remove(); stopSiaran(); }
+      };
+      kotak.hidden = false;
+    }
+
+    function hijau() {
+      if (!peta.getSource("hijau")) {
+        peta.addSource("hijau", { type: "geojson", data: "data/hijau.geojson" });
+        peta.addLayer({ id: "hijau", type: "fill", source: "hijau",
+          paint: { "fill-color": "#2b8a3e", "fill-opacity": 0.55 } }, "rute");
+      }
+      tampak("hijau");
+    }
+
+    function bersihkan() {
+      stopSiaran();
+      LAPISAN.forEach((id) => peta.getLayer(id) && peta.setLayoutProperty(id, "visibility", "none"));
+      penanda.forEach((p) => p.remove());
+      penanda = [];
+      popup?.remove();
+      hasilIsi.replaceChildren();
+      hasilKotak.hidden = true;
+    }
+    document.getElementById("tutup").onclick = bersihkan;
+
+    // ---------- isi kotak hasil, satu fungsi per jenis data ----------
+
+    const TAMPILAN = {
+      ringkasan_jakarta(h, kotak, batas) {
+        unsur("h2", "Penduduk Jakarta terjangkau jalan kaki", kotak);
+        tabel(kotak, ["Jalan kaki", "Dari BRT", "Halte mana pun"], [5, 10, 15].map((m) => [
+          `${m} menit`,
+          angka(h[`persen_dalam_${m}_menit_dari_BRT`]) + "%",
+          angka(h[`persen_dalam_${m}_menit_dari_halte_mana_pun`]) + "%"]));
+        unsur("div", "Area di peta (dari titik BRT):", kotak);
+        for (const m of [5, 10, 15]) {
+          const baris = unsur("div", null, kotak);
+          unsur("span", null, baris, "warna").style.background = WARNA[m];
+          baris.append(`${m} menit`);
+        }
+        unsur("small", `Daratan Jakarta, ${angka(h.penduduk_jakarta_daratan)} jiwa.`, kotak);
+        tampak("jangkauan");
+        halte("BRT");
+        sumber.jangkauan.features.forEach((f) => perluas(batas, f.geometry.coordinates));
+      },
+
+      info_kecamatan(h, kotak, batas, brt) {
+        unsur("h2", `${h.kecamatan}, ${h.kota}`, kotak);
+        tabel(kotak, ["Ukuran (10 menit)", "Nilai"], [
+          ["Penduduk", angka(h.penduduk)],
+          ["Terjangkau dari BRT", angka(h.persen_penduduk_dalam_10_menit_dari_BRT) + "%"],
+          ["Terjangkau halte mana pun", angka(h.persen_penduduk_dalam_10_menit_dari_halte_mana_pun) + "%"],
+          ["Warga di luar 10 menit", angka(h.warga_lebih_dari_10_menit_dari_halte_mana_pun)]]);
+        kecamatan([h.kecamatan], null);
+        if (brt) tampak("jangkauan");
+        halte(brt ? "BRT" : null);
+        fiturKecamatan((p) => p.nama === h.kecamatan).forEach((f) => perluas(batas, f.geometry.coordinates));
+      },
+
+      info_kota(h, kotak, batas, brt) {
+        unsur("h2", h.kota, kotak);
+        tabel(kotak, ["Ukuran (10 menit)", "Nilai"], [
+          ["Penduduk", angka(h.penduduk)],
+          ["Terjangkau dari BRT", angka(h.persen_penduduk_dalam_10_menit_dari_BRT) + "%"],
+          ["Terjangkau halte mana pun", angka(h.persen_penduduk_dalam_10_menit_dari_halte_mana_pun) + "%"],
+          ["Warga di luar 10 menit", angka(h.warga_lebih_dari_10_menit_dari_halte_mana_pun)]]);
+        unsur("div", `Warna kecamatan: terjangkau dari ${brt ? "BRT" : "halte mana pun"}`, kotak);
+        skala(kotak);
+        const pilih = fiturKecamatan((p) => p.kota === h.kota);
+        kecamatan(pilih.map((f) => f.properties.nama), brt ? "persen_brt" : "persen_semua");
+        pilih.forEach((f) => perluas(batas, f.geometry.coordinates));
+      },
+
+      peringkat_kecamatan(h, kotak, batas) {
+        const brt = h.urutan.startsWith("brt");
+        const judul = {
+          brt_terendah: "Kecamatan paling rendah dari BRT",
+          brt_tertinggi: "Kecamatan paling tinggi dari BRT",
+          semua_halte_terendah: "Kecamatan paling rendah dari halte mana pun",
+          semua_halte_tertinggi: "Kecamatan paling tinggi dari halte mana pun",
+          warga_belum_terjangkau_terbanyak: "Warga di luar 10 menit terbanyak" };
+        unsur("h2", judul[h.urutan], kotak);
+        tabel(kotak, ["Kecamatan", "BRT", "Halte", "Di luar"], h.kecamatan.map((k) => [
+          k.kecamatan,
+          angka(k.persen_penduduk_dalam_10_menit_dari_BRT) + "%",
+          angka(k.persen_penduduk_dalam_10_menit_dari_halte_mana_pun) + "%",
+          angka(k.warga_lebih_dari_10_menit_dari_halte_mana_pun)]));
+        unsur("div", `Warna peta: terjangkau dari ${brt ? "BRT" : "halte mana pun"}`, kotak);
+        skala(kotak);
+        const nama = h.kecamatan.map((k) => k.kecamatan);
+        kecamatan(nama, brt ? "persen_brt" : "persen_semua");
+        fiturKecamatan((p) => nama.includes(p.nama)).forEach((f) => perluas(batas, f.geometry.coordinates));
+      },
+
+      cari_rute(h, kotak, batas) {
+        unsur("h2", `${h.asal} → ${h.tujuan}`, kotak);
+        h.pilihan.forEach((p, n) => {
+          unsur("div", `${h.pilihan.length > 1 ? `Pilihan ${n + 1}: ` : ""}±${p.perkiraan_menit} menit, ${p.kali_naik} kali naik`, kotak);
+          const daftar = unsur("ol", null, kotak);
+          p.langkah.forEach((s) => unsur("li", s, daftar));
+        });
+        unsur("small", h.catatan + (h.pilihan.length > 1 ? " Peta menampilkan pilihan 1." : ""), kotak);
+        const { asal, tujuan, garis, halte: titik } = h.peta;
+        const warna = ["#c92a2a", "#1864ab", "#2b8a3e"];
+        gambarRute(garis, warna);
+        const tanda = (ll, color, scale) => penanda.push(new maplibregl.Marker({ color, scale }).setLngLat(ll).addTo(peta));
+        titik.forEach((ll) => tanda(ll, "#495057", 0.6));
+        tanda(asal, "#c92a2a", 1);
+        tanda(tujuan, "#2b8a3e", 1);
+        [asal, tujuan, ...garis.flat()].forEach((ll) => batas.extend(ll));
+      },
+
+      info_rute(h, kotak, batas) {
+        unsur("h2", `Rute ${h.rute}: ${h.nama}`, kotak);
+        unsur("div", `${h.jenis} · ${h.jam} · tarif ${h.tarif}`, kotak);
+        const warna = ["#c92a2a", "#1864ab", "#2b8a3e"];
+        h.arah.forEach((a, i) => {
+          const rinci = unsur("details", null, kotak);
+          const judul = unsur("summary", null, rinci);
+          unsur("span", null, judul, "warna").style.background = warna[i % 3];
+          judul.append(`${a.dari} → ${a.ke} (${a.halte.length} halte)`);
+          const daftar = unsur("ol", null, rinci);
+          a.halte.forEach((n) => unsur("li", n, daftar));
+          rinci.open = i === 0;
+        });
+        if (!h.peta) return;
+        unsur("small", h.catatan, kotak);
+        gambarRute(h.peta.garis, warna);
+        h.peta.garis.flat().forEach((ll) => batas.extend(ll));
+      },
+
+      info_halte(h, kotak, batas) {
+        for (const x of h.halte) {
+          unsur("h2", `Halte ${x.halte}`, kotak);
+          if (x.rute.length) tabel(kotak, ["Rute", "Trayek"], x.rute.map((r) => [r.rute, r.nama]));
+          else unsur("div", "Tidak ada rute hari ini.", kotak);
+        }
+        for (const ll of h.peta.titik) {
+          penanda.push(new maplibregl.Marker({ color: "#0b3d5c", scale: 0.6 }).setLngLat(ll).addTo(peta));
+          batas.extend(ll);
+        }
+      },
+
+      halte_sekitar(h, kotak, batas) {
+        unsur("h2", `Halte di ${h.judul}`, kotak);
+        unsur("div", `${h.halte.length} halte · ${h.rute.length} rute (merah: BRT)`, kotak, "angka");
+        // Tekan nomor rute untuk hanya menampilkan haltenya.
+        const chips = unsur("div", null, kotak, "chips");
+        for (const r of h.rute) {
+          const c = unsur("button", r.rute, chips, r.brt ? "brt" : "");
+          c.type = "button";
+          c.setAttribute("aria-pressed", "false");
+          c.onclick = () => {
+            const nyala = c.getAttribute("aria-pressed") !== "true";
+            chips.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+            c.setAttribute("aria-pressed", String(nyala));
+            peta.setFilter("titik", nyala ? ["in", `,${r.rute},`, ["get", "cari"]] : null);
+          };
+        }
+        const rinci = unsur("details", null, kotak);
+        unsur("summary", "Daftar halte", rinci);
+        if (h.halte.length) tabel(rinci, ["Halte", "Rute"], h.halte.map((x) => [x.halte, x.rute]));
+
+        if (h.peta.garis.length) gambarRute(h.peta.garis, ["#c92a2a"], 2);
+        gambarTitik(h.peta.titik.map((x) => ({ ll: x.ll, nama: x.nama, ket: "Rute: " + x.rute,
+          warna: x.brt ? "#c92a2a" : "#0b3d5c", cari: `,${x.rute.replaceAll(" ", "")},` })), batas);
+        h.peta.garis.flat().forEach((ll) => batas.extend(ll));
+      },
+
+      cek_lokasi(h, kotak, batas) {
+        unsur("h2", h.judul[0].toUpperCase() + h.judul.slice(1), kotak);
+        unsur("div", `${h.kelurahan ? `Kel. ${h.kelurahan} · ` : ""}Kec. ${h.kecamatan} · ${h.kota}`, kotak, "angka");
+        if (h.cuaca) unsur("div", `${lambang(h.cuaca.kode)} ${h.cuaca.suhu}° ${h.cuaca.cuaca}`, kotak);
+        for (const x of h.dekat) {
+          const b = unsur("div", null, kotak, "baris");
+          unsur("b", `${x.apa} · ${angka(x.meter)} m (${x.menit} mnt)`, b);
+          unsur("span", x.nama, b);
+        }
+        const rinci = unsur("details", null, kotak);
+        unsur("summary", `Penduduk kecamatan ${h.kecamatan}`, rinci);
+        tabel(rinci, ["Ukuran", "Nilai"], [["Penduduk", angka(h.penduduk_kecamatan)],
+          ["10 menit dari BRT", angka(h.persen_brt) + "%"], ["10 menit dari halte mana pun", angka(h.persen_semua) + "%"]]);
+        if (h.peta.area.length) {
+          peta.getSource("area").setData({ type: "FeatureCollection", features: h.peta.area.map((c) =>
+            ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [c] } })) });
+          tampak("area");
+          h.peta.area.flat().forEach((ll) => batas.extend(ll));
+        }
+        penandaAsal(h.peta.asal, batas);
+        gambarTitik(h.dekat.map((x) => ({ ll: x.ll, nama: x.nama, ket: x.apa, warna: x.warna })), batas);
+      },
+
+      fasilitas(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        if (h.dekat) {
+          for (const x of h.dekat) {
+            const b = unsur("div", null, kotak, "baris");
+            unsur("b", `${angka(x.meter)} m (${x.menit} mnt)`, b);
+            unsur("span", x.nama, b);
+          }
+          penandaAsal(h.peta.asal, batas);
+        } else {
+          unsur("div", `${angka(h.jumlah)} tercatat`, kotak, "angka");
+          if (h.per_kecamatan) {
+            const per = unsur("details", null, kotak);
+            unsur("summary", "Per kecamatan", per);
+            tabel(per, ["Kecamatan", "Jumlah"], h.per_kecamatan.map((x) => [x.kecamatan, angka(x.jumlah)]));
+          }
+          const rinci = unsur("details", null, kotak);
+          unsur("summary", "Daftar nama", rinci);
+          const daftar = unsur("ul", null, rinci, "daftar");
+          h.nama.forEach((n) => unsur("li", n, daftar));
+          if (h.peta.garis.length) gambarRute(h.peta.garis, ["#495057"], 2);
+          h.peta.garis.flat().forEach((ll) => batas.extend(ll));
+        }
+        gambarTitik(h.peta.titik, batas);
+      },
+
+      stasiun(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        if (h.dekat) {
+          for (const x of h.dekat) {
+            const b = unsur("div", null, kotak, "baris");
+            unsur("b", `${x.nama} (${x.jenis})`, b);
+            unsur("span", `${angka(x.meter)} m, ${x.menit} menit jalan kaki`, b);
+          }
+          penandaAsal(h.peta.asal, batas);
+        } else {
+          for (const [jenis, nama] of Object.entries(h.per_jenis)) {
+            const rinci = unsur("details", null, kotak);
+            unsur("summary", `${jenis} (${nama.length})`, rinci);
+            unsur("div", nama.join(", "), rinci, "baris");
+          }
+        }
+        unsur("small", h.catatan, kotak);
+        gambarTitik(h.peta.titik, batas);
+      },
+
+      ruang_hijau(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        const baris = [...h.kecamatan].map((x) => [x.nama, angka(x.persen) + "%", angka(x.m2_per_orang)]);
+        const wadah = baris.length > 6 ? unsur("details", null, kotak) : kotak;
+        if (wadah !== kotak) {
+          unsur("summary", `${baris.length} kecamatan, dari yang paling sedikit`, wadah);
+          wadah.open = true;
+        }
+        const gulung = unsur("div", null, wadah, "daftar");
+        tabel(gulung, ["Kecamatan", "Hijau", "m²/warga"], baris);
+        hijau();
+        if (h.peta.garis.length) {
+          gambarRute(h.peta.garis, ["#495057"], 2);
+          h.peta.garis.flat().forEach((ll) => batas.extend(ll));
+        } else batas.extend([106.69, -6.37]).extend([106.97, -6.09]);
+      },
+
+      halte_tersibuk(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        unsur("div", "Pukul 07.00–08.00, menurut jadwal", kotak, "angka");
+        const daftar = unsur("ol", null, kotak);
+        h.halte.forEach((x) => {
+          const li = unsur("li", `${x.halte}: ±${angka(x.bus_per_jam)} bus/jam`, daftar);
+          unsur("small", `Rute ${x.rute}`, li);
+        });
+        unsur("small", h.catatan, kotak);
+        gambarTitik(h.peta.titik, batas);
+      },
+
+      gempa(h, kotak, batas) {
+        unsur("h2", "Gempa dirasakan (BMKG)", kotak);
+        const daftar = unsur("div", null, kotak, "daftar");
+        h.gempa.forEach((x) => {
+          const b = unsur("div", null, daftar, "baris");
+          unsur("b", `M${x.magnitudo} · ${x.waktu}`, b);
+          unsur("span", `${x.wilayah} (±${angka(x.km_dari_jakarta)} km dari Jakarta)`, b);
+        });
+        const g = h.gempa[0];
+        gambarTitik([{ ll: g.ll, nama: `M${g.magnitudo}`, ket: g.wilayah, warna: "#c92a2a" }], batas);
+        batas.extend([106.827, -6.175]);
+      },
+
+      peringatan_cuaca(h, kotak) {
+        unsur("h2", "Peringatan dini cuaca (BMKG)", kotak);
+        if (!h.peringatan.length) unsur("div", "Tidak ada peringatan untuk Jakarta saat ini.", kotak);
+        const daftar = unsur("div", null, kotak, "daftar");
+        h.peringatan.forEach((x) => {
+          const b = unsur("div", null, daftar, "baris");
+          unsur("b", x.judul, b);
+          unsur("span", x.isi, b);
+        });
+      },
+
+      tinggi_air(h, kotak, batas) {
+        unsur("h2", "Tinggi muka air", kotak);
+        const siaga = h.pintu.filter((x) => x.status !== "Normal");
+        const baris = (x) => [x.pintu, `${angka(x.cm)} cm`, x.status];
+        unsur("div", `${siaga.length} siaga dari ${h.pintu.length} pos`, kotak, "angka");
+        if (siaga.length) tabel(kotak, ["Pos", "Tinggi", "Status"], siaga.map(baris));
+        const rinci = unsur("details", null, kotak);
+        unsur("summary", "Semua pos", rinci);
+        tabel(unsur("div", null, rinci, "daftar"), ["Pos", "Tinggi", "Status"], h.pintu.map(baris));
+        gambarTitik(h.pintu.filter((x) => x.ll).map((x) => ({ ll: x.ll, nama: x.pintu,
+          ket: `${x.cm} cm · ${x.status}`, warna: x.status === "Normal" ? "#1864ab" : "#c92a2a" })), batas);
+      },
+
+      cuaca(h, kotak) {
+        unsur("h2", "Prakiraan cuaca (BMKG)", kotak);
+        tabel(kotak, ["Kota", "Cuaca", "Suhu"], h.wilayah.map((x) =>
+          [x.kota, `${lambang(x.kode)} ${x.cuaca}`, `${x.suhu}°C`]));
+      },
+
+      cari_info(h, kotak) {
+        unsur("h2", "Sumber jawaban", kotak);
+        h.kutipan.forEach((x, i) => {
+          const rinci = unsur("details", null, kotak);
+          rinci.open = i === 0;
+          unsur("summary", x.bagian ? `${x.judul} › ${x.bagian}` : x.judul, rinci);
+          unsur("p", x.teks, rinci, "kutipan");
+          // Hanya alamat Wikipedia yang dijadikan tautan.
+          if (x.url.startsWith("https://id.wikipedia.org/")) {
+            const a = unsur("a", `Baca di Wikipedia${x.diambil ? ` (diambil ${x.diambil})` : ""}`, rinci);
+            a.href = x.url;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+          } else unsur("small", x.url, rinci);
+        });
+      },
+
+      tarif(h, kotak) {
+        unsur("h2", "Tarif Transjakarta", kotak);
+        tabel(kotak, ["Jenis layanan", "Tarif"], h.tarif.map((x) =>
+          [x.jenis, x.tarif + (x.kecuali ? ` (kecuali ${x.kecuali})` : "")]));
+        unsur("small", h.catatan, kotak);
+      },
+
+      halte_terdekat(h, kotak, batas) {
+        unsur("h2", `Halte dekat ${h.tempat}`, kotak);
+        const baris = (x) => [x.halte, `${angka(x.jarak_jalan_kaki_meter)} m`,
+          `${x.waktu_jalan_kaki_menit} mnt`, x.rute];
+        const daftar = h.halte_terdekat.map(baris);
+        if (h.halte_BRT_terdekat) {
+          const b = baris(h.halte_BRT_terdekat);
+          b[0] = "BRT: " + b[0];
+          daftar.push(b);
+        }
+        tabel(kotak, ["Halte", "Jarak", "Waktu", "Rute"], daftar);
+        if (h.tempat_lain_bernama_mirip)
+          unsur("small", "Nama mirip di tempat lain: " + h.tempat_lain_bernama_mirip.join(", "), kotak);
+        unsur("small", h.catatan, kotak);
+        halte(null);
+        const { tempat, halte: titik } = h.peta;
+        penanda.push(...[tempat, ...titik].map((ll, i) =>
+          new maplibregl.Marker({ color: i ? "#0b3d5c" : "#c92a2a", scale: i ? 0.7 : 1 }).setLngLat(ll).addTo(peta)));
+        [tempat, ...titik].forEach((ll) => batas.extend(ll));
+      }
+    };
+
+    function tampilkan(data, pertanyaan) {
+      const sah = data.filter((d) => TAMPILAN[d.fungsi] && !d.hasil.galat);
+      // Jawaban tanpa data baru tidak mengubah tampilan yang sedang ada.
+      if (!sah.length) return false;
+      bersihkan();
+      const batas = new maplibregl.LngLatBounds();
+      for (const d of sah) {
+        const kotak = unsur("section", null, hasilIsi);
+        TAMPILAN[d.fungsi](d.hasil, kotak, batas, /brt/i.test(pertanyaan));
+        const analisis = unsur("details", null, kotak);
+        unsur("summary", "Sumber dan cara analisis", analisis);
+        unsur("small", "Sumber: " + ANALISIS[d.fungsi].sumber, analisis);
+        unsur("small", "Cara: " + ANALISIS[d.fungsi].cara, analisis);
+        for (const x of d.hasil.diartikan || []) {
+          const baris = unsur("small", `“${x.sebutan}” diartikan ${x.nama}, sesuai pilihan sebelumnya. `, kotak);
+          const batal = unsur("button", "Bukan itu, lupakan", baris);
+          batal.type = "button";
+          batal.onclick = async () => {
+            batal.disabled = true;
+            try {
+              await minta("api/lupakan", { sebutan: x.sebutan });
+              baris.textContent = `Sebutan “${x.sebutan}” sudah dilupakan. Tanyakan lagi.`;
+            } catch (e) {
+              batal.disabled = false;
+              tambah("div", "Gagal: " + e.message);
+            }
+          };
+        }
+      }
+      hasilKotak.hidden = false;
+      if (!batas.isEmpty()) {
+        // Sisakan ruang untuk kedua kotak; di layar sempit ruangnya di atas dan bawah.
+        const { clientWidth: l, clientHeight: t } = peta.getContainer();
+        let ruang = { top: 40, bottom: 60, left: 370, right: 340 };
+        if (l <= 900) {
+          const atas = hasilKotak.offsetTop + hasilKotak.offsetHeight + 28, bawah = chat.offsetHeight + 50;
+          // Kalau sisa ruangnya terlalu sempit, pakai bagian tengah layar saja.
+          const tengah = Math.round(t * 0.3);
+          ruang = atas + bawah < t - 250 ? { top: atas, bottom: bawah, left: 40, right: 40 }
+                                          : { top: tengah, bottom: tengah, left: 40, right: 40 };
+        }
+        peta.fitBounds(batas, { maxZoom: 16, padding: ruang, duration: 1500 });
+      }
+      return true;
+    }
+
+    // ---------- cuaca ----------
+
+    const lambang = (kode) => kode >= 95 || kode === 17 ? "⛈️" : kode >= 60 ? "🌧️" : kode === 10 || kode === 45 ? "🌫️"
+      : kode >= 3 ? "☁️" : kode === 2 ? "🌤️" : "☀️";
+
+    async function muatCuaca() {
+      const kotak = document.getElementById("cuaca");
+      try {
+        const res = await fetch("api/cuaca");
+        const { wilayah = [], peringatan = [] } = res.ok ? await res.json() : {};
+        if (!wilayah.length) { kotak.hidden = true; return; }
+        const utama = wilayah[0];
+        kotak.querySelector("summary").textContent =
+          `${lambang(utama.kode)} ${utama.suhu}° ${utama.cuaca}${peringatan.length ? " ⚠️" : ""}`;
+        const daftar = kotak.querySelector("ul");
+        daftar.replaceChildren();
+        kotak.querySelectorAll(".awas").forEach((e) => e.remove());
+        peringatan.forEach((p) => daftar.before(unsur("div", "⚠️ " + p, null, "awas")));
+        for (const x of wilayah) unsur("li", `${lambang(x.kode)} ${x.kota.replace("Jakarta ", "")}: ${x.suhu}° ${x.cuaca}`, daftar);
+        kotak.querySelector("small").textContent = `Prakiraan BMKG, sekitar pukul ${utama.jam} WIB. Angka atas: ${utama.kota}.`;
+        kotak.hidden = false;
+      } catch { kotak.hidden = true; }
+    }
+    muatCuaca();
+    setInterval(muatCuaca, 30 * 60 * 1000);
+
+    // ---------- percakapan ----------
+
+    // Pengenal acak supaya layanan bisa mengingat percakapan tab ini saja.
+    const sesiBaru = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      (b) => b.toString(16).padStart(2, "0")).join("");
+    let sesi = sesiBaru();
+
+    document.getElementById("baru").onclick = () => {
+      if (tombol.disabled) return;
+      sesi = sesiBaru();
+      riwayat.replaceChildren();
+      bersihkan();
+      isian.focus();
+    };
+
+    async function minta(alamat, badan) {
+      const res = await fetch(alamat, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(badan)
+      });
+      const hasil = await res.json();
+      if (!res.ok) throw new Error(hasil.galat);
+      return hasil;
+    }
+
+    // Yang tampil hanya tanya-jawab terakhir; layanan tetap mengingat percakapannya.
+    function tanyaBaru(teks) {
+      riwayat.replaceChildren();
+      tambah("div", teks, "tanya");
+    }
+
+    // Tombol "maksud Anda": pilihan pengguna diingat layanan untuk pertanyaan berikutnya.
+    function tombolCalon(tawaran, pertanyaan) {
+      const daftar = tambah("div", null, "calon");
+      tawaran.calon.forEach((nama, nomor) => {
+        const b = unsur("button", nama, daftar);
+        b.type = "button";
+        b.onclick = () => {
+          if (tombol.disabled) return;
+          tanyaBaru(nama);
+          kirim("api/pilih", { sesi, id: tawaran.id, nomor }, pertanyaan);
+        };
+      });
+      riwayat.scrollTop = riwayat.scrollHeight;
+    }
+
+    async function kirim(alamat, badan, pertanyaan) {
+      tombol.disabled = true;
+      const tunggu = tambah("small", "Sedang menjawab, bisa puluhan detik…");
+      try {
+        const hasil = await minta(alamat, badan);
+        // Langkah rute sudah tampil di kotak hasil; di sini cukup ringkasannya.
+        const rute = !hasil.tawaran && hasil.data.find((d) => d.fungsi === "cari_rute" && !d.hasil.galat);
+        const p = rute && rute.hasil.pilihan[0];
+        tambah("div", rute
+          ? `Rute ${rute.hasil.asal} → ${rute.hasil.tujuan}: ±${p.perkiraan_menit} menit, ${p.kali_naik} kali naik.`
+          : hasil.jawaban, "jawab");
+        const ada = tampilkan(hasil.data, hasil.pertanyaan || pertanyaan);
+        if (hasil.tawaran) tombolCalon(hasil.tawaran, pertanyaan);
+        else tambah("small", `${ada ? "" : "Tanpa data baru · "}${angka(hasil.detik)} dtk`);
+      } catch (e) {
+        tambah("div", "Gagal: " + e.message);
+      }
+      tunggu.remove();
+      tombol.disabled = false;
+    }
+
+    // Untuk pertanyaan pengetahuan, sumbernya sudah bisa dibaca sebelum model selesai menulis.
+    let nomorTanya = 0;
+    async function kutipanDulu(pertanyaan) {
+      const nomor = ++nomorTanya;
+      try {
+        const { kutipan } = await minta("api/kutipan", { q: pertanyaan });
+        if (nomor !== nomorTanya || !tombol.disabled || !kutipan.length) return;
+        tampilkan([{ fungsi: "cari_info", hasil: { kutipan } }], pertanyaan);
+        const tunggu = riwayat.querySelector("small");
+        if (tunggu) tunggu.textContent = "Sumbernya sudah tampil di kotak hasil; ringkasan sedang ditulis…";
+      } catch { /* jawaban tetap datang lewat chat */ }
+    }
+
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const pertanyaan = isian.value.trim();
+      if (!pertanyaan || tombol.disabled) return;
+      isian.value = "";
+      tanyaBaru(pertanyaan);
+      kirim("api/chat", { pertanyaan, sesi }, pertanyaan);
+      kutipanDulu(pertanyaan);
+    };
+
+    peta.on("load", async () => {
+      try {
+        if (!(await fetch("api/status")).ok) return;
+        await siapkanPeta();
+        siapkanAlat();
+      } catch (e) {
+        tambah("div", "Gagal memuat: " + e.message);
+        chat.hidden = false;
+        return;
+      }
+      chat.hidden = false;
+    });
+  </script>
+</body>
+</html>

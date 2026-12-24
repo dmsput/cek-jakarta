@@ -1,0 +1,5 @@
+# Skrip Ubuntu harus berakhiran baris LF, berkas Windows CRLF.
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.bat text eol=crlf

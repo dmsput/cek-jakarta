@@ -1,0 +1,61 @@
+# Checklist Keamanan Server WebGIS
+
+Dicatat 24 Desember 2026. Status: **sebagian kecil diterapkan** (prototipe lokal, belum ada server publik).
+
+## Akses dari internet
+- [ ] Tunnel hanya diarahkan ke port aplikasi web (contoh: 8000)
+- [x] Ollama (11434), PostGIS (5432) dan Valhalla (8002) tidak bisa dijangkau dari luar
+- [ ] Tidak ada port yang diteruskan di router
+- [ ] Di server Oracle: hanya port yang dibutuhkan yang dibuka, login SSH memakai kunci
+
+## Pemisahan dari file kerja
+- [ ] Semua layanan berjalan di Docker
+- [ ] Ollama dan PostGIS hanya di jaringan internal Docker, tanpa `ports:` ke luar
+- [x] Folder kerja tidak dihubungkan (mount) ke container
+- [x] Container hanya boleh memakai `/mnt/e/webgis-indonesia`, bukan seluruh `/mnt/e`
+- [ ] Ingat: WSL secara bawaan bisa membaca drive Windows, jadi WSL saja belum memisahkan
+- [ ] Kalau PC milik kantor, sudah ada izin sebelum dibuka ke internet
+
+## Aplikasi dan LLM
+- [x] Hanya ada endpoint bertugas tertentu (`/chat`, `/jangkauan`), bukan proxy yang meneruskan apa saja
+- [x] LLM hanya memanggil fungsi baca, tanpa SQL bebas
+- [x] Panjang pertanyaan dan jumlah permintaan per pengguna dibatasi
+- [ ] Login dipasang kalau situs tidak untuk umum
+
+## Data yang disimpan (fitur belajar)
+- [x] Container `app` hanya boleh menulis ke satu folder: `data/belajar`
+- [x] Yang dicatat hanya waktu, teks pertanyaan, dan sebab gagal; tanpa IP atau pengenal tab
+- [x] Sebutan baru hanya bisa dipilih dari calon yang ditawarkan aplikasi, bukan diisi bebas
+- [ ] Sebelum dibuka ke internet: periksa `data/belajar/sebutan.json`, dan putuskan apakah pengguna luar boleh mengubahnya (sekarang siapa pun yang memakai aplikasi bisa)
+- [ ] Sebelum dibuka ke internet: beri tahu pengguna bahwa pertanyaan gagal dicatat, dan tentukan kapan catatan dihapus
+
+## Rahasia dan perawatan
+- [ ] API key dan password tidak ada di repo atau situs statis
+- [ ] Kunci privat SSH disimpan aman, tidak dikirim lewat chat atau email
+- [ ] Log tidak mencetak password atau key
+- [ ] Sistem, Docker image dan Ollama diperbarui berkala
+- [ ] Konfigurasi dan data dicadangkan di luar server
+
+Diperiksa 24 Desember 2026 pada prototipe lokal (llama.cpp menggantikan Ollama): hanya `app` yang punya port, terikat ke 127.0.0.1; host asing, jalur di luar `web/`, dan isi bukan JSON ditolak; container LLM tidak punya akses internet. Batas jumlah pertanyaan berlaku untuk seluruh aplikasi, belum per pengguna.
+
+## Uji sebelum dipublikasikan
+- [ ] Dari jaringan lain (misalnya data seluler), alamat publik hanya menampilkan aplikasi
+- [ ] Alamat seperti `/api/tags` atau `/ollama/...` tidak membalas daftar model
+
+Checklist ini mengurangi risiko, bukan menghilangkannya. Pilihan paling aman tetap mesin terpisah yang tidak menyimpan file kerja.
+
+## Permintaan ke internet
+
+- [x] Layanan hanya menghubungi alamat tetap ini, tanpa isi pertanyaan atau data pengguna: prakiraan cuaca BMKG (`www.bmkg.go.id/publik/cuaca/`, lima kode wilayah, disimpan 30 menit), gempa (`data.bmkg.go.id`), peringatan dini (`www.bmkg.go.id/alerts/nowcast/id`), dan tinggi muka air (`poskobanjir.dsdadki.web.id/datatma.json`), tiga yang terakhir disimpan 10 menit.
+- [x] `/api/lokasi` hanya menerima dua angka koordinat di sekitar Jakarta dan judul pendek (30 permintaan per menit). Titik yang diklik atau posisi dari "Lokasi saya" tidak disimpan.
+- [x] CCTV: layanan tidak meneruskan atau merekam video. Browser pengguna terhubung langsung ke server operator hanya saat sebuah kamera diklik (operator melihat alamat IP pengguna). Pemutar hls.js dari jsDelivr diikat dengan hash integritas.
+- [x] Saat kamera Jasa Marga diklik, layanan membaca halaman ruasnya di `binamarga.pu.go.id` untuk alamat siaran terbaru (disimpan 10 menit). Yang diterima hanya pengenal kamera dari daftar; alamat halamannya tetap.
+- [x] `scripts/cek_cctv.py` (dijalankan manual) hanya meminta daftar putar tiap kamera ke server operatornya, tanpa mengunduh video.
+- [x] Akses dari luar hanya lewat `tailscale serve` (perangkat di akun Tailscale sendiri, HTTPS). `funnel` (publik) tidak dipakai; port aplikasi tetap di 127.0.0.1. Nama PC tercatat di log sertifikat publik.
+- [ ] Sebelum dibuka ke jaringan kantor atau umum: minta izin IT; aplikasi belum punya login.
+- [ ] Sebelum dibuka ke umum: cek syarat penggunaan siaran CCTV tiap operator. Hanya jenis kendaraan dan kepadatan; tidak ada pembacaan pelat atau penyimpanan gambar.
+- [x] `/api/kutipan` hanya membaca indeks artikel lokal (120 per menit, panjang pertanyaan dibatasi).
+- [x] `/api/cari` mencari di data lokal saja (120 per menit); ketikan dikirim di badan permintaan, jadi tidak ikut tercatat di log.
+- [ ] Alamat tinggi muka air adalah berkas data yang dipakai situs Posko Banjir, bukan API resmi berdokumen. Cek izin pakainya sebelum dibuka ke umum.
+- [x] Teks artikel dan balasan BMKG diperlakukan sebagai data: model hanya punya fungsi baca, dan halaman menampilkannya lewat `textContent`.
+- [ ] Container `app` masih bisa mengakses internet (jaringan `luar`). Sebelum dibuka ke umum, batasi keluarannya.

@@ -1,0 +1,113 @@
+"""Gempa dan peringatan dini (BMKG), serta tinggi muka air pintu air (Posko Banjir DSDA Jakarta).
+
+Alamatnya tetap dan tidak membawa data pengguna; hasil disimpan 10 menit.
+"""
+
+import json
+import math
+import threading
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+
+GEMPA = "https://data.bmkg.go.id/DataMKG/TEWS/gempadirasakan.json"
+PERINGATAN = "https://www.bmkg.go.id/alerts/nowcast/id"
+PINTU_AIR = "https://poskobanjir.dsdadki.web.id/datatma.json"
+SIMPAN_DETIK = 10 * 60
+WIB = timezone(timedelta(hours=7))
+MONAS = (-6.1754, 106.8272)
+
+_simpan = {}
+_kunci = threading.Lock()
+
+
+def ambil(alamat):
+    with _kunci:
+        lama = _simpan.get(alamat)
+        if lama and time.monotonic() - lama[0] < SIMPAN_DETIK:
+            return lama[1]
+        minta = urllib.request.Request(alamat, headers={"User-Agent": "cek-jakarta-prototipe/0.1"})
+        with urllib.request.urlopen(minta, timeout=10) as balas:
+            isi = balas.read(400_000)
+        _simpan[alamat] = (time.monotonic(), isi)
+        return isi
+
+
+def jarak_km(lat, lon):
+    x = math.radians(lon - MONAS[1]) * math.cos(math.radians((lat + MONAS[0]) / 2))
+    return math.hypot(x, math.radians(lat - MONAS[0])) * 6371
+
+
+def gempa():
+    """Gempa yang dirasakan, dari BMKG."""
+    try:
+        daftar = []
+        for g in json.loads(ambil(GEMPA))["Infogempa"]["gempa"]:
+            lat, lon = (float(x) for x in g["Coordinates"].split(","))
+            daftar.append({"waktu": f"{g['Tanggal']} {g['Jam']}", "magnitudo": g["Magnitude"],
+                           "kedalaman": g["Kedalaman"], "wilayah": g["Wilayah"], "dirasakan": g.get("Dirasakan", ""),
+                           "km_dari_jakarta": round(jarak_km(lat, lon)), "ll": [lon, lat]})
+    except (OSError, ValueError, KeyError):
+        return {"galat": "data gempa BMKG tidak bisa diambil saat ini"}
+    if not daftar:
+        return {"galat": "daftar gempa BMKG kosong"}
+    g = daftar[0]
+    teks = (f"Gempa dirasakan terbaru menurut BMKG: M{g['magnitudo']}, {g['waktu']}, {g['wilayah']} "
+            f"(±{g['km_dari_jakarta']} km dari Jakarta).")
+    dekat = [x for x in daftar if x["km_dari_jakarta"] <= 200]
+    if dekat and dekat[0] is not g:
+        d = dekat[0]
+        teks += f" Terbaru dalam 200 km dari Jakarta: M{d['magnitudo']}, {d['waktu']}, {d['wilayah']}."
+    elif not dekat:
+        teks += f" Tidak ada gempa dalam 200 km dari Jakarta di antara {len(daftar)} kejadian terakhir."
+    return {"gempa": daftar, "teks": teks}
+
+
+def peringatan_jakarta():
+    """[{judul, isi, waktu}] peringatan dini cuaca yang judulnya menyebut Jakarta."""
+    akar = ET.fromstring(ambil(PERINGATAN))
+    return [{"judul": x.findtext("title", ""), "isi": " ".join(x.findtext("description", "").split()),
+             "waktu": x.findtext("pubDate", "")}
+            for x in akar.findall("./channel/item") if "Jakarta" in x.findtext("title", "")]
+
+
+def peringatan_cuaca():
+    """Peringatan dini cuaca BMKG untuk Jakarta."""
+    try:
+        daftar = peringatan_jakarta()
+    except (OSError, ET.ParseError):
+        return {"galat": "peringatan dini BMKG tidak bisa diambil saat ini"}
+    if not daftar:
+        return {"peringatan": [], "teks": "Saat ini tidak ada peringatan dini cuaca BMKG untuk Jakarta."}
+    return {"peringatan": daftar, "teks": f"Peringatan dini BMKG: {daftar[0]['judul']}. {daftar[0]['isi']}"}
+
+
+def tinggi_air():
+    """Tinggi muka air di pintu air dan pompa."""
+    try:
+        sekarang = datetime.now(WIB).replace(tzinfo=None)
+        daftar = []
+        for x in json.loads(ambil(PINTU_AIR)):
+            waktu = datetime.fromisoformat(x["TANGGAL"])
+            if x.get("TINGGI_AIR") is None or sekarang - waktu > timedelta(hours=24):
+                continue
+            status = x.get("STATUS_SIAGA", "").split(":")[-1].strip()
+            titik = None
+            if x.get("LATITUDE") and x.get("LONGITUDE"):
+                titik = [float(x["LONGITUDE"]), float(x["LATITUDE"])]
+            # Angka sumber dalam milimeter (ambang Manggarai 9500 = 950 cm).
+            daftar.append({"pintu": x["NAMA_PINTU_AIR"], "cm": round(x["TINGGI_AIR"] / 10),
+                           "status": status, "waktu": f"{waktu:%H.%M}", "ll": titik})
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"galat": "data tinggi muka air tidak bisa diambil saat ini"}
+    if not daftar:
+        return {"galat": "data tinggi muka air tidak ada yang baru"}
+    daftar.sort(key=lambda x: (x["status"] == "Normal", x["status"], x["pintu"]))
+    siaga = [x for x in daftar if x["status"] != "Normal"]
+    teks = f"Data Posko Banjir DSDA Jakarta, pukul {max(x['waktu'] for x in daftar)}: "
+    teks += (f"{len(siaga)} dari {len(daftar)} pos berstatus siaga: "
+             + ", ".join(f"{x['pintu']} ({x['status']})" for x in siaga[:6]) + "."
+             if siaga else f"semua {len(daftar)} pos berstatus normal.")
+    teks += " Ini tinggi air di pintu air dan pompa, bukan peta genangan."
+    return {"pintu": daftar, "teks": teks}
