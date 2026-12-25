@@ -432,14 +432,19 @@ def cek_lokasi(tempat="", titik_peta=None, judul=""):
                          ("pasar", "#2b8a3e"), ("taman", "#2b8a3e")):
         tambah(jenis.capitalize(), paling_dekat(asal, daftar_fasilitas(jenis)), str, warna)
 
+    from lapisan import genangan_dekat  # di sini, karena lapisan.py memakai fungsi dari berkas ini
+
     cuaca = next((x for x in bmkg.sekarang() if x["kota"] == kota), None)
     di = f"kelurahan {kel}, " if kel else ""
     teks = f"{nama[0].upper()}{nama[1:]} ada di {di}kecamatan {kec}, {kota}."
     if dekat:
         x = dekat[0]
         teks += f" Halte terdekat: {x['nama']}, {x['meter']} m ({x['menit']} menit jalan kaki)."
+    banjir = genangan_dekat(*asal)
+    if banjir and banjir["jumlah"]:
+        teks += f" Dalam {banjir['radius']} m ada {banjir['jumlah']} catatan genangan, terakhir {banjir['terakhir']}."
     teks += " Rincian lain ada di kotak hasil."
     return {"judul": nama, "kelurahan": kel, "kecamatan": kec, "kota": kota,
             "penduduk_kecamatan": angka.get("penduduk"), "persen_brt": angka.get("persen_brt"),
-            "persen_semua": angka.get("persen_semua"), "dekat": dekat, "cuaca": cuaca, "teks": teks,
+            "persen_semua": angka.get("persen_semua"), "dekat": dekat, "cuaca": cuaca, "genangan": banjir, "teks": teks,
             "peta": {"asal": [asal[1], asal[0]], "area": jangkauan_jalan(*asal)}}

@@ -22,6 +22,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import belajar
 import cctv
 import cuaca as bmkg
+import lapisan
 import pantau
 from info import cari_wilayah, halte_sekitar, info_halte, info_rute, tarif
 from lokasi import STASIUN, cek_lokasi, fasilitas, halte_tersibuk, ruang_hijau, saran, stasiun
@@ -69,6 +70,8 @@ PETUNJUK = (
     "- 'stasiun MRT terdekat dari X', 'stasiun KRL apa saja' -> stasiun\n"
     "- 'halte mana yang busnya paling sering' -> halte_tersibuk\n"
     "- 'kecamatan mana yang paling sedikit taman', 'ruang hijau di Menteng' -> ruang_hijau\n"
+    "- 'daerah rawan banjir', 'riwayat genangan di X' -> genangan; 'jalur sepeda di X' -> jalur_sepeda\n"
+    "- 'cagar budaya di X' -> cagar_budaya; 'tempat wisata di X' -> destinasi_wisata; 'polusi udara' -> kualitas_udara\n"
     "- pertanyaan lain tentang Jakarta (sejarah, hari jadi, asal nama, budaya, tempat, luas, "
     "pemerintahan, MRT, KRL, LRT, dan lainnya) -> cari_info\n"
     "Hasil cari_info berupa kutipan artikel: jawab HANYA dari kutipan itu. Kalau kutipan tidak memuat "
@@ -169,7 +172,8 @@ FUNGSI = {f.__name__: f for f in
           (ringkasan_jakarta, info_kecamatan, info_kota, peringkat_kecamatan, halte_terdekat, cari_rute,
            info_rute, info_halte, tarif, halte_sekitar, cari_info, bmkg.cuaca,
            cek_lokasi, fasilitas, stasiun, halte_tersibuk, ruang_hijau,
-           pantau.gempa, pantau.peringatan_cuaca, pantau.tinggi_air)}
+           pantau.gempa, pantau.peringatan_cuaca, pantau.tinggi_air, pantau.kualitas_udara,
+           lapisan.genangan, lapisan.jalur_sepeda, lapisan.cagar_budaya, lapisan.destinasi_wisata)}
 
 
 def alat(nama, uraian, isian=None, wajib=()):
@@ -214,6 +218,13 @@ ALAT = [
          "Keterangan umum tentang Jakarta dari artikel: sejarah, hari jadi, budaya, tempat, pemerintahan, "
          "dan hal lain yang bukan angka akses atau Transjakarta.",
          {"topik": {"type": "string", "description": "pertanyaan lengkap, sebutkan hal yang dimaksud"}}, ["topik"]),
+    alat("genangan", "Riwayat banjir atau genangan per daerah (daerah rawan banjir).",
+         {"daerah": {"type": "string", "description": "kosong = Jakarta"}}, []),
+    alat("jalur_sepeda", "Jalur sepeda di suatu daerah.", {"daerah": {"type": "string"}}, []),
+    alat("cagar_budaya", "Bangunan cagar budaya di suatu daerah.", {"daerah": {"type": "string"}}, []),
+    alat("destinasi_wisata", "Destinasi atau tempat wisata di suatu daerah.",
+         {"daerah": {"type": "string"}, "jenis": {"type": "string", "description": "misal kuliner, sejarah, religi"}}, []),
+    alat("kualitas_udara", "Kualitas udara atau polusi Jakarta saat ini.", {}, []),
     alat("halte_sekitar",
          "Semua halte di suatu daerah: kelurahan, kecamatan, atau sekitar sebuah tempat.",
          {"tempat": {"type": "string", "description": "nama daerah seperti yang disebut pengguna"}}, ["tempat"]),
@@ -238,7 +249,8 @@ ALAT = [
 # Argumen fungsi yang berisi nama tempat atau halte.
 NAMA_ISIAN = {"cari_rute": ("asal", "tujuan"), "halte_terdekat": ("tempat",), "info_halte": ("halte",),
               "halte_sekitar": ("tempat",), "cek_lokasi": ("tempat",), "stasiun": ("tempat",),
-              "fasilitas": ("daerah",)}
+              "fasilitas": ("daerah",), "genangan": ("daerah",), "jalur_sepeda": ("daerah",),
+              "cagar_budaya": ("daerah",), "destinasi_wisata": ("daerah",)}
 TOLAKAN = re.compile(r"tidak (tersedia|ada|bisa|dapat|memiliki|ditemukan)|maaf", re.IGNORECASE)
 tawaran = {}  # sesi -> pilihan "maksud Anda" yang sedang ditawarkan
 
@@ -277,7 +289,7 @@ def pintasan(pertanyaan):
 # Pertanyaan pengetahuan yang jelas: langsung cari artikel, tanpa menunggu model memilih fungsi.
 TANYA_UMUM = re.compile(r"\b(kapan|sejarah|asal[- ]usul|asal nama|arti nama|ulang tahun|ultah|hari jadi|apa itu|"
                         r"apakah itu|siapa|mengapa|kenapa|ceritakan)\b", re.IGNORECASE)
-BUKAN_UMUM = re.compile(r"\b(halte|rute|koridor|bus|busway|transjakarta|tj|tarif|naik|stasiun|mrt|lrt|krl|cuaca|hujan|"
+BUKAN_UMUM = re.compile(r"\b(genangan|udara|polusi|sepeda|halte|rute|koridor|bus|busway|transjakarta|tj|tarif|naik|stasiun|mrt|lrt|krl|cuaca|hujan|"
                         r"gempa|banjir|macet|cctv|terdekat|dekat|sekitar|penduduk|persen|puskesmas|rumah sakit|sekolah)\b",
                         re.IGNORECASE)
 # Kata yang menunjuk ke percakapan sebelumnya.
@@ -296,6 +308,8 @@ def tanya_umum(pertanyaan):
 
 
 def alihkan(pertanyaan, fungsi, argumen):
+    if lapisan.pintas(pertanyaan):  # misalnya "wisata sejarah di X": data lapisan, bukan artikel sejarah
+        return fungsi, argumen
     if fungsi not in ("cari_info", "cari_rute", "info_rute", "tarif") and PENGETAHUAN.search(pertanyaan):
         return "cari_info", {"topik": pertanyaan}
     if (fungsi in ("info_kecamatan", "info_halte", "halte_terdekat") and DAERAH.search(pertanyaan)
@@ -487,6 +501,8 @@ def jawab(pertanyaan, sesi=None):
             giliran.append([baru, {"role": "assistant", "content": jawaban}])
         return {"jawaban": jawaban, "data": data}
     cepat, isian = pintasan(pertanyaan), {}
+    if not cepat and berdiri_sendiri and (lapis := lapisan.pintas(pertanyaan)):
+        cepat, isian = lapis
     if not cepat and berdiri_sendiri and tanya_umum(pertanyaan):
         cepat, isian = "cari_info", {"topik": pertanyaan}
     if cepat:
@@ -625,7 +641,8 @@ class Penangan(SimpleHTTPRequestHandler):
                 peringatan = [x["judul"] for x in pantau.peringatan_jakarta()]
             except (OSError, SyntaxError):  # ET.ParseError turunan SyntaxError
                 peringatan = []
-            return self.kirim(200, {"wilayah": bmkg.sekarang(), "peringatan": peringatan})
+            return self.kirim(200, {"wilayah": bmkg.sekarang(), "peringatan": peringatan,
+                                    "udara": pantau.kualitas_udara().get("wilayah", [])})
         if self.path == "/api/stasiun":
             return self.kirim(200, {"stasiun": muat_berkas(STASIUN)})
         if self.path.startswith("/api/cctv?id="):

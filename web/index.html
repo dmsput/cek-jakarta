@@ -42,6 +42,7 @@
     #cuaca summary::-webkit-details-marker { display: none; }
     #cuaca ul { margin: 6px 0; padding: 0; list-style: none; }
     #cuaca small { display: block; color: #555; font-size: 11px; }
+    #cuaca .udara { font-size: 12px; margin: 4px 0; }
     #cuaca .awas { color: #c92a2a; font-weight: 600; margin-top: 4px; font-size: 12px; }
     #hasil .daftar { max-height: 30vh; overflow: auto; margin: 4px 0; padding-left: 18px; max-width: 300px; }
     #hasil .baris { margin: 6px 0; max-width: 310px; }
@@ -154,7 +155,8 @@
     const hasilKotak = document.getElementById("hasil");
     const hasilIsi = document.getElementById("isi");
 
-    const LAPISAN = ["jangkauan", "kecamatan", "kecamatan-garis", "halte", "rute", "titik", "area", "hijau"];
+    const LAPISAN = ["jangkauan", "kecamatan", "kecamatan-garis", "halte", "rute", "titik", "area", "hijau",
+      "h-bidang", "h-garis", "h-titik"];
     const WARNA = { 5: "#d9480f", 10: "#f59f00", 15: "#ffe066" };
     const sumber = {};
     let penanda = [];
@@ -210,6 +212,21 @@
       tinggi_air: {
         sumber: "Posko Banjir Dinas Sumber Daya Air DKI Jakarta.",
         cara: "Tinggi muka air dan status siaga per pintu air atau pompa. Bukan peta daerah tergenang." },
+      genangan: {
+        sumber: "Jakarta Satu, data genangan Dinas Sumber Daya Air DKI Jakarta. Ketentuan pakainya tidak tertulis.",
+        cara: "Tiap catatan adalah satu lokasi tergenang; daerah ditentukan dari titik tengah bidangnya. Riwayat, bukan peta risiko." },
+      jalur_sepeda: {
+        sumber: "Jakarta Satu, data jalur sepeda Dinas Perhubungan DKI Jakarta. Ketentuan pakainya tidak tertulis.",
+        cara: "Panjang dihitung dari garisnya; garis masuk suatu daerah kalau titik tengahnya di dalam batas." },
+      cagar_budaya: {
+        sumber: "Jakarta Satu, data bangunan cagar budaya. Ketentuan pakainya tidak tertulis.",
+        cara: "Dihitung dari titik tengah bidang bangunan di dalam batas wilayah." },
+      destinasi_wisata: {
+        sumber: "Jakarta Satu, data destinasi Dinas Pariwisata DKI Jakarta. Ketentuan pakainya tidak tertulis.",
+        cara: "Dihitung dari titik tengah bidang tiap destinasi di dalam batas wilayah." },
+      kualitas_udara: {
+        sumber: "Model CAMS lewat Open-Meteo (CC BY 4.0).",
+        cara: "Perkiraan model berkisi puluhan km di satu titik per kota, bukan pengukuran stasiun. Kategori menurut US AQI." },
       cuaca: {
         sumber: "BMKG (data terbuka prakiraan cuaca).",
         cara: "Prakiraan yang jamnya terdekat, satu kelurahan sebagai wakil tiap kota. Bukan pengamatan langsung." },
@@ -298,7 +315,8 @@
 
       // Klik peta kosong: tawarkan "Cek lokasi ini".
       peta.on("click", (e) => {
-        const lapisan = ["halte", "titik", "kecamatan", "lp-halte", "lp-stasiun", "lp-air", "cctv", "cctv-kelompok"]
+        const lapisan = ["halte", "titik", "kecamatan", "lp-halte", "lp-stasiun", "lp-air", "cctv", "cctv-kelompok",
+          "lp-genangan", "lp-genangan_berulang", "lp-sepeda", "lp-cagar_budaya", "lp-wisata", "h-bidang", "h-garis", "h-titik"]
           .filter((id) => peta.getLayer(id) && peta.getLayoutProperty(id, "visibility") !== "none");
         if (lapisan.length && peta.queryRenderedFeatures(e.point, { layers: lapisan }).length) return;
         const isi = unsur("div", null);
@@ -327,6 +345,92 @@
       peta.on("mouseenter", "halte", () => peta.getCanvas().style.cursor = "pointer");
       peta.on("mouseleave", "halte", () => peta.getCanvas().style.cursor = "");
     }
+
+    // ---------- lapisan dari Jakarta Satu (data/*.geojson, dibuat scripts/jakartasatu.py) ----------
+
+    const gabung = (...x) => x.filter(Boolean).join(" · ");
+    // Judul dan keterangan yang tampil saat diklik.
+    const KARTU = {
+      genangan: (p) => [p.lokasi || "Lokasi tergenang", gabung(p.tanggal || p.tahun,
+        p.tinggi && `tinggi ${p.tinggi} (diduga cm)`, p.durasi, p.penyebab !== "None" && p.penyebab)],
+      genangan_berulang: (p) => [p.lokasi || "Genangan berulang", gabung(p.perulangan && `${p.perulangan} kali`, p.penyebab)],
+      sepeda: (p) => ["Jalur sepeda", gabung(p.tipe, p.kecamatan, p.tahun)],
+      cagar_budaya: (p) => [p.nama || "Cagar budaya", gabung(p.golongan && `golongan ${p.golongan}`, p.alamat)],
+      wisata: (p) => [p.nama || "Destinasi wisata", gabung(p.jenis, p.lokasi)] };
+    const RUPA = {
+      genangan: { jenis: "fill", warna: "#1971c2", gambar: { "fill-color": "#1971c2", "fill-opacity": 0.3 } },
+      genangan_berulang: { jenis: "fill", warna: "#c92a2a",
+        gambar: { "fill-color": "#c92a2a", "fill-opacity": 0.4, "fill-outline-color": "#c92a2a" } },
+      sepeda: { jenis: "line", warna: "#0ca678", gambar: { "line-color": "#0ca678", "line-width": 3 } },
+      cagar_budaya: { jenis: "circle", warna: "#a0522d" },
+      wisata: { jenis: "circle", warna: "#d6336c" } };
+    const simpananLapis = {};
+
+    // Bangunan dan destinasi terlalu kecil dilihat sebagai bidang, jadi ditampilkan sebagai titik.
+    function titikTengah(geometri) {
+      let c = geometri.coordinates;
+      while (Array.isArray(c[0][0])) c = c[0];
+      const x = c.map((k) => k[0]), y = c.map((k) => k[1]);
+      return { type: "Point", coordinates: [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2] };
+    }
+
+    function muatLapis(nama) {
+      return simpananLapis[nama] ||= fetch(`data/${nama}.geojson`).then(async (res) => {
+        if (!res.ok) throw new Error("data belum diunduh (jalankan scripts/jakartasatu.py)");
+        const fitur = (await res.json()).features;
+        return fitur.map((f) => {
+          const [judul, ket] = KARTU[nama](f.properties);
+          return { type: "Feature", properties: { n: f.properties.n, judul, ket: String(ket) },
+            geometry: RUPA[nama].jenis === "circle" ? titikTengah(f.geometry) : f.geometry };
+        });
+      }).catch((e) => { delete simpananLapis[nama]; throw e; });
+    }
+
+    // Lapisan hasil jawaban: hanya fitur di daerah yang ditanyakan.
+    let nomorLapis = 0;
+    async function gambarLapis(peta_h, batas) {
+      peta_h.kotak.forEach((k) => batas.extend(k));
+      const garis = peta_h.garis;
+      if (garis.length) {
+        gambarRute(garis, ["#495057"], 2);
+        garis.flat().forEach((k) => batas.extend(k));
+      }
+      const ini = ++nomorLapis, nama = peta_h.lapisan, rupa = RUPA[nama];
+      let fitur;
+      try { fitur = await muatLapis(nama); } catch (e) { return void tambah("div", "Gagal: " + e.message); }
+      if (ini !== nomorLapis) return;
+      const boleh = peta_h.nomor && new Set(peta_h.nomor);
+      const id = { fill: "h-bidang", line: "h-garis", circle: "h-titik" }[rupa.jenis];
+      sumberData("h-lapis", { type: "FeatureCollection", features: boleh ? fitur.filter((f) => boleh.has(f.properties.n)) : fitur });
+      const gambar = rupa.gambar || bulat(rupa.warna);
+      if (!peta.getLayer(id)) {
+        peta.addLayer({ id, type: rupa.jenis, source: "h-lapis", paint: gambar }, rupa.jenis === "fill" ? "halte" : "rute");
+        klikKartu(id);
+      }
+      Object.entries(gambar).forEach(([k, v]) => peta.setPaintProperty(id, k, v));
+      tampak(id);
+    }
+
+    function klikKartu(id) {
+      peta.on("click", id, (e) => {
+        const p = e.features[0].properties;
+        const isi = unsur("div", null);
+        unsur("strong", p.judul, isi);
+        unsur("div", p.ket, isi);
+        tombolCek(isi, e.lngLat);
+        bukaPopup(e.lngLat, isi);
+      });
+      peta.on("mouseenter", id, () => peta.getCanvas().style.cursor = "pointer");
+      peta.on("mouseleave", id, () => peta.getCanvas().style.cursor = "");
+    }
+
+    const lapisPilihan = (nama, label) => ({ id: nama, label, warna: RUPA[nama].warna, muat: async () => {
+      const lp = "lp-" + nama;
+      sumberData(lp, { type: "FeatureCollection", features: await muatLapis(nama) });
+      const baru = !peta.getLayer(lp);
+      pasang(lp, RUPA[nama].jenis, lp, RUPA[nama].gambar || bulat(RUPA[nama].warna));
+      if (baru) klikKartu(lp);
+    } });
 
     function bukaPopup(letak, isi, opsi) {
       popup?.remove();
@@ -505,6 +609,11 @@
         if (!peta.getSource("hijau")) peta.addSource("hijau", { type: "geojson", data: "data/hijau.geojson" });
         pasang("lp-hijau", "fill", "hijau", { "fill-color": "#2b8a3e", "fill-opacity": 0.55 });
       } },
+      lapisPilihan("genangan", "Riwayat genangan"),
+      lapisPilihan("genangan_berulang", "Genangan berulang"),
+      lapisPilihan("sepeda", "Jalur sepeda"),
+      lapisPilihan("cagar_budaya", "Cagar budaya"),
+      lapisPilihan("wisata", "Destinasi wisata"),
       { id: "air", label: "Pintu air (merah: siaga)", warna: "#1864ab", muat: async () => {
         const res = await fetch("api/air");
         const hasil = await res.json();
@@ -762,6 +871,7 @@
     }
 
     function bersihkan() {
+      nomorLapis++;  // lapisan yang masih dimuat untuk jawaban lama tidak jadi dipasang
       stopSiaran();
       LAPISAN.forEach((id) => peta.getLayer(id) && peta.setLayoutProperty(id, "visibility", "none"));
       penanda.forEach((p) => p.remove());
@@ -920,6 +1030,9 @@
         unsur("h2", h.judul[0].toUpperCase() + h.judul.slice(1), kotak);
         unsur("div", `${h.kelurahan ? `Kel. ${h.kelurahan} · ` : ""}Kec. ${h.kecamatan} · ${h.kota}`, kotak, "angka");
         if (h.cuaca) unsur("div", `${lambang(h.cuaca.kode)} ${h.cuaca.suhu}° ${h.cuaca.cuaca}`, kotak);
+        const g = h.genangan;
+        if (g) unsur("div", g.jumlah ? `💧 ${g.jumlah} catatan genangan dalam ${g.radius} m, terakhir ${g.terakhir}`
+          : `💧 Tidak ada catatan genangan dalam ${g.radius} m`, kotak);
         for (const x of h.dekat) {
           const b = unsur("div", null, kotak, "baris");
           unsur("b", `${x.apa} · ${angka(x.meter)} m (${x.menit} mnt)`, b);
@@ -1051,6 +1164,64 @@
           ket: `${x.cm} cm · ${x.status}`, warna: x.status === "Normal" ? "#1864ab" : "#c92a2a" })), batas);
       },
 
+      genangan(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        unsur("div", `${angka(h.jumlah)} catatan lokasi tergenang, ${h.rentang}`, kotak, "angka");
+        if (h.per_daerah.length) tabel(kotak, ["Daerah", "Catatan"], h.per_daerah.slice(0, 5).map(([a, b]) => [a, angka(b)]));
+        if (h.per_tahun.length) {
+          const rinci = unsur("details", null, kotak);
+          unsur("summary", "Per tahun", rinci);
+          tabel(rinci, ["Tahun", "Catatan"], h.per_tahun.map(([a, b]) => [a, angka(b)]));
+        }
+        if (h.berulang.length) {
+          const rinci = unsur("details", null, kotak);
+          unsur("summary", "Lokasi genangan berulang", rinci);
+          tabel(unsur("div", null, rinci, "daftar"), ["Lokasi", "Kali"], h.berulang.map((x) => [x.lokasi, x.kali]));
+        }
+        unsur("small", h.catatan, kotak);
+        gambarLapis(h.peta, batas);
+      },
+
+      cagar_budaya(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        unsur("div", `${angka(h.jumlah)} bangunan`, kotak, "angka");
+        if (h.golongan.length) unsur("div", h.golongan.map(([a, b]) => `${a}: ${b}`).join(" · "), kotak);
+        if (h.daftar.length) {
+          const rinci = unsur("details", null, kotak);
+          unsur("summary", "Daftar bangunan", rinci);
+          const daftar = unsur("ul", null, rinci, "daftar");
+          h.daftar.forEach((x) => unsur("li", gabung(x.nama, x.alamat), daftar));
+        }
+        gambarLapis(h.peta, batas);
+      },
+
+      destinasi_wisata(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        unsur("div", `${angka(h.jumlah)} tercatat`, kotak, "angka");
+        if (h.per_jenis.length) tabel(kotak, ["Jenis", "Jumlah"], h.per_jenis.slice(0, 6).map(([a, b]) => [a, angka(b)]));
+        if (h.daftar.length) {
+          const rinci = unsur("details", null, kotak);
+          unsur("summary", "Daftar nama", rinci);
+          const daftar = unsur("ul", null, rinci, "daftar");
+          h.daftar.forEach((x) => unsur("li", x.nama, daftar));
+        }
+        gambarLapis(h.peta, batas);
+      },
+
+      jalur_sepeda(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        unsur("div", `±${angka(h.km)} km garis jalur`, kotak, "angka");
+        if (h.per_tipe.length) tabel(kotak, ["Jenis", "km"], h.per_tipe.slice(0, 6).map(([a, b]) => [a, angka(b)]));
+        unsur("small", h.catatan, kotak);
+        gambarLapis(h.peta, batas);
+      },
+
+      kualitas_udara(h, kotak) {
+        unsur("h2", "Kualitas udara (perkiraan model)", kotak);
+        tabel(kotak, ["Kota", "Kategori", "AQI"], h.wilayah.map((x) => [x.kota.replace("Jakarta ", ""), x.kategori, x.aqi]));
+        unsur("small", "PM2.5 " + h.wilayah.map((x) => `${x.kota.replace("Jakarta ", "")} ${angka(x.pm25)}`).join(", ") + " µg/m³", kotak);
+      },
+
       cuaca(h, kotak) {
         unsur("h2", "Prakiraan cuaca (BMKG)", kotak);
         tabel(kotak, ["Kota", "Cuaca", "Suhu"], h.wilayah.map((x) =>
@@ -1158,16 +1329,18 @@
       const kotak = document.getElementById("cuaca");
       try {
         const res = await fetch("api/cuaca");
-        const { wilayah = [], peringatan = [] } = res.ok ? await res.json() : {};
+        const { wilayah = [], peringatan = [], udara = [] } = res.ok ? await res.json() : {};
         if (!wilayah.length) { kotak.hidden = true; return; }
         const utama = wilayah[0];
         kotak.querySelector("summary").textContent =
           `${lambang(utama.kode)} ${utama.suhu}° ${utama.cuaca}${peringatan.length ? " ⚠️" : ""}`;
         const daftar = kotak.querySelector("ul");
         daftar.replaceChildren();
-        kotak.querySelectorAll(".awas").forEach((e) => e.remove());
+        kotak.querySelectorAll(".awas, .udara").forEach((e) => e.remove());
         peringatan.forEach((p) => daftar.before(unsur("div", "⚠️ " + p, null, "awas")));
         for (const x of wilayah) unsur("li", `${lambang(x.kode)} ${x.kota.replace("Jakarta ", "")}: ${x.suhu}° ${x.cuaca}`, daftar);
+        if (udara.length) daftar.after(unsur("div",
+          `Udara ${udara[0].kota.replace("Jakarta ", "")}: ${udara[0].kategori} (AQI ${udara[0].aqi}, model)`, null, "udara"));
         kotak.querySelector("small").textContent = `Prakiraan BMKG, sekitar pukul ${utama.jam} WIB. Angka atas: ${utama.kota}.`;
         kotak.hidden = false;
       } catch { kotak.hidden = true; }

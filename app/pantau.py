@@ -1,4 +1,5 @@
-"""Gempa dan peringatan dini (BMKG), serta tinggi muka air pintu air (Posko Banjir DSDA Jakarta).
+"""Gempa dan peringatan dini (BMKG), tinggi muka air pintu air (Posko Banjir DSDA Jakarta), dan
+kualitas udara (model CAMS lewat Open-Meteo).
 
 Alamatnya tetap dan tidak membawa data pengguna; hasil disimpan 10 menit.
 """
@@ -14,6 +15,15 @@ from datetime import datetime, timedelta, timezone
 GEMPA = "https://data.bmkg.go.id/DataMKG/TEWS/gempadirasakan.json"
 PERINGATAN = "https://www.bmkg.go.id/alerts/nowcast/id"
 PINTU_AIR = "https://poskobanjir.dsdadki.web.id/datatma.json"
+# Satu titik per kota administrasi; modelnya berkisi kasar, jadi kota bersebelahan bisa sama.
+TITIK_UDARA = {"Jakarta Pusat": (-6.18, 106.83), "Jakarta Utara": (-6.12, 106.88), "Jakarta Barat": (-6.17, 106.76),
+               "Jakarta Selatan": (-6.26, 106.81), "Jakarta Timur": (-6.23, 106.90)}
+UDARA = ("https://air-quality-api.open-meteo.com/v1/air-quality?current=pm2_5,pm10,us_aqi&timezone=Asia%2FJakarta"
+         f"&latitude={','.join(str(a) for a, _ in TITIK_UDARA.values())}"
+         f"&longitude={','.join(str(o) for _, o in TITIK_UDARA.values())}")
+# Batas atas US AQI tiap kategori.
+KATEGORI_UDARA = [(50, "Baik"), (100, "Sedang"), (150, "Tidak sehat bagi kelompok sensitif"),
+                  (200, "Tidak sehat"), (300, "Sangat tidak sehat"), (10_000, "Berbahaya")]
 SIMPAN_DETIK = 10 * 60
 WIB = timezone(timedelta(hours=7))
 MONAS = (-6.1754, 106.8272)
@@ -111,3 +121,24 @@ def tinggi_air():
              if siaga else f"semua {len(daftar)} pos berstatus normal.")
     teks += " Ini tinggi air di pintu air dan pompa, bukan peta genangan."
     return {"pintu": daftar, "teks": teks}
+
+
+def kualitas_udara():
+    """PM2.5, PM10, dan indeks US AQI per kota, menurut model (bukan alat ukur di lapangan)."""
+    try:
+        data = json.loads(ambil(UDARA))
+        daftar = []
+        for kota, x in zip(TITIK_UDARA, data):
+            c = x["current"]
+            daftar.append({"kota": kota, "pm25": c["pm2_5"], "pm10": c["pm10"], "aqi": round(c["us_aqi"]),
+                           "kategori": next(n for batas, n in KATEGORI_UDARA if c["us_aqi"] <= batas),
+                           "jam": c["time"][-5:].replace(":", ".")})
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return {"galat": "data kualitas udara tidak bisa diambil saat ini"}
+    if not daftar:
+        return {"galat": "data kualitas udara kosong"}
+    teks = f"Perkiraan kualitas udara sekitar pukul {daftar[0]['jam']} WIB:\n" + "\n".join(
+        f"- {x['kota']}: {x['kategori']} (AQI {x['aqi']}, PM2.5 {str(x['pm25']).replace('.', ',')} µg/m³)"
+        for x in daftar)
+    teks += "\nIni hitungan model skala kasar, bukan alat ukur di lapangan."
+    return {"wilayah": daftar, "teks": teks}

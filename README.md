@@ -128,7 +128,8 @@ Yang bisa ditanyakan atau diklik:
 
 - Ketik nama tempat di **kotak cari** (kiri atas), atau tekan **◎ Lokasi saya**: keduanya menampilkan kartu "Cek lokasi" tanpa menunggu model.
 - Kotak **📹 CCTV** (kanan atas): dibuka, ikon kamera muncul di peta; klik ikon untuk siaran langsung. Daftar kameranya dibuat sekali dari repo jakarta-traffic-webgis: `python scripts\cctv.py`. Cek kamera mana yang siarannya masih menjawab: `python scripts\cek_cctv.py`.
-- Tombol **▤ Lapisan**: halte, stasiun, ruang hijau, dan pintu air di peta.
+- Tombol **▤ Lapisan**: halte, stasiun, ruang hijau, pintu air, riwayat genangan, genangan berulang, jalur sepeda, cagar budaya, dan destinasi wisata di peta.
+- "Daerah mana yang rawan banjir?", "riwayat genangan di Kelapa Gading", "jalur sepeda di Jakarta Selatan", "cagar budaya di Tambora", "wisata kuliner dekat Blok M", "kualitas udara sekarang". "Cek lokasi" juga menyebut catatan genangan dalam 200 m.
 - Klik peta lalu **Cek lokasi ini**, atau "cek lokasi Stasiun Jatinegara": kelurahan, penduduk, halte, stasiun, rumah sakit, puskesmas, sekolah, pasar, taman, cuaca, dan area 10 menit jalan kaki.
 - "Ada berapa puskesmas di Cilincing?", "rumah sakit dekat Blok M".
 - "Stasiun MRT terdekat dari Blok M?" (letak stasiun saja; jadwal dan tarif rel tidak ada).
@@ -138,7 +139,15 @@ Yang bisa ditanyakan atau diklik:
 
 - Layanan warga: "nomor darurat", "KTP hilang", "bikin KTP baru", "perpanjang SIM", "cara lapor jalan rusak". Dijawab persis dari berkas di `catatan/`.
 
-Belum ada: peta daerah rawan banjir (sumber dan izin pakainya belum jelas), posisi bus, dan kemacetan.
+Untuk riwayat genangan, jalur sepeda, cagar budaya, dan destinasi wisata (dari server peta Jakarta Satu, sekitar 4 MB):
+
+```powershell
+& "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\jakartasatu.py
+```
+
+Ketentuan pakai layanan Jakarta Satu tidak tertulis, jadi hasil unduhannya untuk dipakai sendiri: tidak ikut di repo, dan jangan disebarkan sebelum izinnya jelas. Riwayat genangan adalah catatan kejadian, bukan peta risiko banjir. Kualitas udara di kotak cuaca adalah perkiraan model ([Open-Meteo](https://open-meteo.com/en/docs/air-quality-api), CC BY 4.0, gratis untuk pemakaian nonkomersial), bukan alat ukur.
+
+Belum ada: posisi bus dan kemacetan.
 
 Untuk pertanyaan umum tentang Jakarta, unduh artikel Wikipedia bahasa Indonesia (CC BY-SA 4.0) lalu buat indeksnya. Unduhan sengaja pelan sesuai batas Wikimedia dan bisa dilanjutkan kalau terputus:
 
@@ -207,6 +216,8 @@ Uji alurnya (selagi layanan jalan):
 | Halte dan rute | https://gtfs.transjakarta.co.id/files/file_gtfs.zip | sekitar 2,5 MB | **belum dicek** |
 | Jaringan jalan | https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf | sekitar 859 MB | ODbL (OpenStreetMap) |
 | Penduduk 2026, 100 m | WorldPop R2025A, `idn_pop_2026_CN_100m_R2025A_v1.tif` | sekitar 170 MB | CC BY 4.0 (cek sebelum publikasi) |
+| Genangan, jalur sepeda, cagar budaya, wisata | https://jakartasatu.jakarta.go.id/server/rest/services | sekitar 4 MB | **tidak tertulis** |
+| Kualitas udara (model, saat diminta) | https://air-quality-api.open-meteo.com | tidak disimpan | CC BY 4.0, gratis nonkomersial |
 
 Data penduduk WorldPop adalah hasil pemodelan, bukan sensus per rumah. Angkanya perlu dibandingkan dengan data BPS sebelum diklaim.
 
