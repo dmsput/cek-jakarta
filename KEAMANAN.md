@@ -4,13 +4,13 @@ Dicatat 24 Desember 2026. Status: **sebagian kecil diterapkan** (prototipe lokal
 
 ## Akses dari internet
 - [ ] Tunnel hanya diarahkan ke port aplikasi web (contoh: 8000)
-- [x] Ollama (11434), PostGIS (5432) dan Valhalla (8002) tidak bisa dijangkau dari luar
+- [x] Server model (llama.cpp, 8080) tidak bisa dijangkau dari luar; Valhalla dipakai di dalam container `app`, tanpa port sendiri
 - [ ] Tidak ada port yang diteruskan di router
 - [ ] Di server Oracle: hanya port yang dibutuhkan yang dibuka, login SSH memakai kunci
 
 ## Pemisahan dari file kerja
 - [ ] Semua layanan berjalan di Docker
-- [ ] Ollama dan PostGIS hanya di jaringan internal Docker, tanpa `ports:` ke luar
+- [x] Server model hanya di jaringan internal Docker, tanpa `ports:` ke luar
 - [x] Folder kerja tidak dihubungkan (mount) ke container
 - [x] Container hanya boleh memakai `/mnt/e/webgis-indonesia`, bukan seluruh `/mnt/e`
 - [ ] Ingat: WSL secara bawaan bisa membaca drive Windows, jadi WSL saja belum memisahkan
@@ -34,10 +34,10 @@ Dicatat 24 Desember 2026. Status: **sebagian kecil diterapkan** (prototipe lokal
 - [ ] API key dan password tidak ada di repo atau situs statis
 - [ ] Kunci privat SSH disimpan aman, tidak dikirim lewat chat atau email
 - [ ] Log tidak mencetak password atau key
-- [ ] Sistem, Docker image dan Ollama diperbarui berkala
+- [ ] Sistem, Docker image, dan model bahasa diperbarui berkala
 - [ ] Konfigurasi dan data dicadangkan di luar server
 
-Diperiksa 24 Desember 2026 pada prototipe lokal (llama.cpp menggantikan Ollama): hanya `app` yang punya port, terikat ke 127.0.0.1; host asing, jalur di luar `web/`, dan isi bukan JSON ditolak; container LLM tidak punya akses internet.
+Diperiksa 24 Desember 2026 pada prototipe lokal: hanya `app` yang punya port, terikat ke 127.0.0.1; host asing, jalur di luar `web/`, dan isi bukan JSON ditolak; container LLM tidak punya akses internet.
 
 ## Mode umum (dipakai orang lain)
 
@@ -52,7 +52,7 @@ Dinyalakan dengan `UMUM=1` di berkas `.env`; tanpa itu perilakunya sama seperti 
 
 ## Uji sebelum dipublikasikan
 - [ ] Dari jaringan lain (misalnya data seluler), alamat publik hanya menampilkan aplikasi
-- [ ] Alamat seperti `/api/tags` atau `/ollama/...` tidak membalas daftar model
+- [ ] Alamat milik server model seperti `/v1/models` tidak membalas daftar model
 
 Checklist ini mengurangi risiko, bukan menghilangkannya. Pilihan paling aman tetap mesin terpisah yang tidak menyimpan file kerja.
 
