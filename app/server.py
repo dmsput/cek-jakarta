@@ -64,7 +64,7 @@ PETUNJUK = (
     "- 'semua layanan' atau 'halte mana pun' berarti pakai angka halte_mana_pun, bukan angka BRT\n"
     "- 'warga Jakarta Timur yang dekat BRT' -> info_kota\n"
     "- 'daerah mana yang paling susah dijangkau' -> peringkat_kecamatan\n"
-    "- 'cuaca Jakarta hari ini', 'hujan tidak sekarang' -> cuaca\n"
+    "- 'cuaca Jakarta hari ini', 'nanti hujan tidak' -> cuaca; 'sedang hujan di mana', 'curah hujan di X' -> curah_hujan\n"
     "- 'cek lokasi X', 'ada apa saja di sekitar X' (bukan hanya halte) -> cek_lokasi\n"
     "- 'ada berapa puskesmas di Cilincing', 'rumah sakit dekat Blok M' -> fasilitas\n"
     "- 'stasiun MRT terdekat dari X', 'stasiun KRL apa saja' -> stasiun\n"
@@ -172,7 +172,7 @@ FUNGSI = {f.__name__: f for f in
           (ringkasan_jakarta, info_kecamatan, info_kota, peringkat_kecamatan, halte_terdekat, cari_rute,
            info_rute, info_halte, tarif, halte_sekitar, cari_info, bmkg.cuaca,
            cek_lokasi, fasilitas, stasiun, halte_tersibuk, ruang_hijau,
-           pantau.gempa, pantau.peringatan_cuaca, pantau.tinggi_air, pantau.kualitas_udara,
+           pantau.gempa, pantau.peringatan_cuaca, pantau.tinggi_air, lapisan.kualitas_udara, lapisan.curah_hujan,
            lapisan.genangan, lapisan.jalur_sepeda, lapisan.cagar_budaya, lapisan.destinasi_wisata)}
 
 
@@ -224,7 +224,10 @@ ALAT = [
     alat("cagar_budaya", "Bangunan cagar budaya di suatu daerah.", {"daerah": {"type": "string"}}, []),
     alat("destinasi_wisata", "Destinasi atau tempat wisata di suatu daerah.",
          {"daerah": {"type": "string"}, "jenis": {"type": "string", "description": "misal kuliner, sejarah, religi"}}, []),
-    alat("kualitas_udara", "Kualitas udara atau polusi Jakarta saat ini.", {}, []),
+    alat("kualitas_udara", "Kualitas udara atau polusi saat ini, Jakarta atau daerah tertentu.",
+         {"daerah": {"type": "string", "description": "kosongkan untuk seluruh Jakarta"}}),
+    alat("curah_hujan", "Hujan yang sudah terukur hari ini (bukan prakiraan), Jakarta atau daerah tertentu.",
+         {"daerah": {"type": "string", "description": "kosongkan untuk seluruh Jakarta"}}),
     alat("halte_sekitar",
          "Semua halte di suatu daerah: kelurahan, kecamatan, atau sekitar sebuah tempat.",
          {"tempat": {"type": "string", "description": "nama daerah seperti yang disebut pengguna"}}, ["tempat"]),
@@ -250,7 +253,8 @@ ALAT = [
 NAMA_ISIAN = {"cari_rute": ("asal", "tujuan"), "halte_terdekat": ("tempat",), "info_halte": ("halte",),
               "halte_sekitar": ("tempat",), "cek_lokasi": ("tempat",), "stasiun": ("tempat",),
               "fasilitas": ("daerah",), "genangan": ("daerah",), "jalur_sepeda": ("daerah",),
-              "cagar_budaya": ("daerah",), "destinasi_wisata": ("daerah",)}
+              "cagar_budaya": ("daerah",), "destinasi_wisata": ("daerah",),
+              "kualitas_udara": ("daerah",), "curah_hujan": ("daerah",)}
 TOLAKAN = re.compile(r"tidak (tersedia|ada|bisa|dapat|memiliki|ditemukan)|maaf", re.IGNORECASE)
 tawaran = {}  # sesi -> pilihan "maksud Anda" yang sedang ditawarkan
 
@@ -276,7 +280,9 @@ PINTASAN = [
     ("tinggi_air", re.compile(r"\b(tinggi muka air|tma|pintu air|siaga banjir|status banjir|katulampa)\b"
                               r"|\bbanjir\b.*\b(sekarang|hari ini|saat ini)\b"
                               r"|\b(sekarang|hari ini|saat ini)\b.*\bbanjir\b", re.IGNORECASE)),
-    ("cuaca", re.compile(r"\bcuaca\b|\bhujan\b.*\b(sekarang|hari ini|saat ini)\b", re.IGNORECASE)),
+    # "Nanti/besok hujan?" adalah prakiraan.
+    ("cuaca", re.compile(r"\bcuaca\b|\b(nanti|besok|lusa|akan|prakiraan|perkiraan|ramalan)\b.*\bhujan\b"
+                         r"|\bhujan\b.*\b(nanti|besok|lusa)\b", re.IGNORECASE)),
 ]
 
 
@@ -642,7 +648,7 @@ class Penangan(SimpleHTTPRequestHandler):
             except (OSError, SyntaxError):  # ET.ParseError turunan SyntaxError
                 peringatan = []
             return self.kirim(200, {"wilayah": bmkg.sekarang(), "peringatan": peringatan,
-                                    "udara": pantau.kualitas_udara().get("wilayah", [])})
+                                    "udara": lapisan.kualitas_udara().get("wilayah", [])})
         if self.path == "/api/stasiun":
             return self.kirim(200, {"stasiun": muat_berkas(STASIUN)})
         if self.path.startswith("/api/cctv?id="):
@@ -650,6 +656,9 @@ class Penangan(SimpleHTTPRequestHandler):
                 return self.kirim(429, {"galat": "terlalu banyak permintaan, tunggu sebentar"})
             alamat = cctv.siaran(self.path.partition("=")[2][:20])
             return self.kirim(200, {"stream": alamat}) if alamat else self.kirim(404, {"galat": "kamera tidak dikenal"})
+        if self.path in ("/api/hujan", "/api/udara"):
+            hasil = lapisan.curah_hujan() if self.path == "/api/hujan" else lapisan.kualitas_udara()
+            return self.kirim(502 if "galat" in hasil else 200, hasil)
         if self.path == "/api/air":
             try:
                 return self.kirim(200, pantau.tinggi_air())

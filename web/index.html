@@ -273,8 +273,11 @@
         sumber: "Jakarta Satu, data destinasi Dinas Pariwisata DKI Jakarta. Ketentuan pakainya tidak tertulis.",
         cara: "Dihitung dari titik tengah bidang tiap destinasi di dalam batas wilayah." },
       kualitas_udara: {
-        sumber: "Model CAMS lewat Open-Meteo (CC BY 4.0).",
-        cara: "Perkiraan model berkisi puluhan km di satu titik per kota, bukan pengukuran stasiun. Kategori menurut US AQI." },
+        sumber: "Stasiun pantau Dinas Lingkungan Hidup DKI Jakarta, lewat Jakarta Satu (ketentuan pakainya tidak tertulis). Cadangan: model CAMS lewat Open-Meteo (CC BY 4.0).",
+        cara: "Indeks ISPU polutan tertinggi di tiap stasiun; angka kota adalah nilai tengah stasiun di kota itu. Data lebih tua dari 12 jam tidak dipakai." },
+      curah_hujan: {
+        sumber: "Posko Banjir Dinas Sumber Daya Air DKI Jakarta (ketentuan pakainya tidak tertulis).",
+        cara: "Akumulasi hujan hari ini per pos ukur; kategori menurut halaman curah hujan Posko Banjir. Catatan genangan dihitung dalam 1 km dari pos yang hujan." },
       cuaca: {
         sumber: "BMKG (data terbuka prakiraan cuaca).",
         cara: "Prakiraan yang jamnya terdekat, satu kelurahan sebagai wakil tiap kota. Bukan pengamatan langsung." },
@@ -345,7 +348,9 @@
         paint: { "line-color": ["get", "warna"], "line-width": ["get", "tebal"], "line-opacity": 0.85 } });
       peta.addSource("titik", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       peta.addLayer({ id: "titik", type: "circle", source: "titik", layout: sembunyi, paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 2.5, 15, 5],
+        // Titik alat ukur dibuat lebih besar supaya warnanya terbaca.
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["get", "besar"], 4.5, 2.5],
+          15, ["case", ["get", "besar"], 8, 5]],
         "circle-color": ["get", "warna"],
         "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
 
@@ -363,7 +368,7 @@
 
       // Klik peta kosong: tawarkan "Cek lokasi ini".
       peta.on("click", (e) => {
-        const lapisan = ["halte", "titik", "kecamatan", "lp-halte", "lp-stasiun", "lp-air", "cctv", "cctv-kelompok",
+        const lapisan = ["halte", "titik", "kecamatan", "lp-halte", "lp-stasiun", "lp-air", "lp-hujan", "lp-udara", "cctv", "cctv-kelompok",
           "lp-genangan", "lp-genangan_berulang", "lp-sepeda", "lp-cagar_budaya", "lp-wisata", "h-bidang", "h-garis", "h-titik"]
           .filter((id) => peta.getLayer(id) && peta.getLayoutProperty(id, "visibility") !== "none");
         if (lapisan.length && peta.queryRenderedFeatures(e.point, { layers: lapisan }).length) return;
@@ -522,7 +527,7 @@
     function gambarTitik(daftar, batas) {
       peta.getSource("titik").setData({ type: "FeatureCollection", features: daftar.map((x) => ({
         type: "Feature", geometry: { type: "Point", coordinates: x.ll },
-        properties: { nama: x.nama, ket: x.ket || "", warna: x.warna || "#0b3d5c", cari: x.cari || "" } })) });
+        properties: { nama: x.nama, ket: x.ket || "", warna: x.warna || "#0b3d5c", cari: x.cari || "", besar: !!x.besar } })) });
       peta.setFilter("titik", null);
       tampak("titik");
       daftar.forEach((x) => batas.extend(x.ll));
@@ -642,6 +647,20 @@
       if (!peta.getLayer(nama)) peta.addLayer({ id: nama, type: jenis, source: sumberNama, paint }, jenis === "fill" ? "halte" : "rute");
     };
 
+    // Lapisan hasil ukur: diambil lagi setiap kali dicentang.
+    function lapisUkur(id, label, warna, kunci, titik) {
+      const x = { id, label, warna, muat: async () => {
+        const res = await fetch("api/" + id);
+        const hasil = await res.json();
+        if (!res.ok) throw new Error(hasil.galat);
+        x.isi = hasil[kunci];
+        const lp = "lp-" + id;
+        sumberData(lp, titikGeo(x.isi.map(titik)));
+        pasang(lp, "circle", lp, bulat(["get", "warna"]));
+      } };
+      return x;
+    }
+
     // Lapisan pilihan pengguna tetap tampil walau hasil di kotak berganti.
     const PILIHAN = [
       { id: "halte", label: "Halte Transjakarta", warna: "#0b6e99",
@@ -669,7 +688,9 @@
         sumberData("lp-air", titikGeo(hasil.pintu.filter((x) => x.ll).map((x) =>
           ({ ll: x.ll, nama: x.pintu, ket: `${x.cm} cm · ${x.status}`, siaga: x.status !== "Normal" }))));
         pasang("lp-air", "circle", "lp-air", bulat(["case", ["get", "siaga"], "#c92a2a", "#1864ab"]));
-      } }
+      } },
+      lapisUkur("hujan", "Curah hujan (pos ukur)", "#1c7ed6", "pos", titikHujan),
+      lapisUkur("udara", "Kualitas udara (stasiun)", "#2f9e44", "stasiun", titikUdara)
     ];
 
     function siapkanAlat() {
@@ -697,7 +718,7 @@
       }
       peta.addControl(alatPeta("◎", "Lokasi saya", lokasiSaya));
       peta.addControl(alatPeta("▤", "Lapisan", () => { panel.hidden = !panel.hidden; }, panel));
-      for (const id of ["lp-halte", "lp-stasiun", "lp-air"]) {
+      for (const id of ["lp-halte", "lp-stasiun", "lp-air", "lp-hujan", "lp-udara"]) {
         peta.on("click", id, (e) => {
           const p = e.features[0].properties;
           const [lng, lat] = e.features[0].geometry.coordinates;
@@ -951,6 +972,25 @@
     const ketKotak = document.getElementById("ket");
     let ketHasil = [];
     const ket = (warna, teks, bentuk = "titik") => ({ warna, teks, bentuk });
+    const WARNA_HUJAN = { "Tidak hujan": "#868e96", Ringan: "#74c0fc", Sedang: "#1c7ed6", Lebat: "#7048e8",
+      "Sangat lebat": "#c2255c", Ekstrem: "#212529" };
+    // Warna resmi ISPU.
+    const WARNA_ISPU = { Baik: "#2f9e44", Sedang: "#1971c2", "Tidak sehat": "#f59f00", "Sangat tidak sehat": "#e03131",
+      Berbahaya: "#212529" };
+    // Hanya kategori yang ada, urut dari yang paling ringan.
+    const ketKategori = (warna, ada, sebut) => Object.keys(warna).filter((k) => ada.includes(k))
+      .map((k) => ket(warna[k], sebut(k)));
+    const ketHujan = (pos) => ketKategori(WARNA_HUJAN, pos.map((x) => x.kategori),
+      (k) => k === "Tidak hujan" ? "Pos kering" : `Hujan ${k.toLowerCase()}`);
+    const ketUdara = (stasiun) => ketKategori(WARNA_ISPU, stasiun.map((x) => x.kategori), (k) => `Udara ${k.toLowerCase()}`);
+    function titikHujan(x) {
+      return { ll: x.ll, nama: x.nama, warna: WARNA_HUJAN[x.kategori], besar: true,
+      ket: `${angka(x.mm)} mm hari ini (${x.kategori.toLowerCase()}) · 7 hari ${angka(x.minggu)} mm · pukul ${x.jam}` };
+    }
+    function titikUdara(x) {
+      return { ll: x.ll, nama: x.nama, warna: WARNA_ISPU[x.kategori], besar: true,
+      ket: `ISPU ${x.ispu} (${x.kategori.toLowerCase()}), ${x.polutan} · pukul ${x.jam}` };
+    }
     const batasWilayah = (h, warna = "#495057") => h.peta?.garis?.length ? [ket(warna, "Batas wilayah", "garis")] : [];
     const titikAcuan = (h) => h.dekat ? [ket("#c92a2a", "Titik acuan", "pin")] : [];
     const GRADASI = ket("linear-gradient(90deg,#b10026,#feb24c,#f7fcf0)", "0–100% terjangkau", "gradasi");
@@ -982,6 +1022,8 @@
       halte_tersibuk: () => [ket("#c92a2a", "Halte tersibuk")],
       gempa: () => [ket("#c92a2a", "Pusat gempa")],
       tinggi_air: () => [ket("#1864ab", "Pos normal"), ket("#c92a2a", "Pos siaga")],
+      curah_hujan: (h) => ketHujan(h.pos),
+      kualitas_udara: (h) => ketUdara(h.stasiun),
       genangan: LAPIS_HASIL("genangan", "Pernah tergenang", "area"),
       cagar_budaya: LAPIS_HASIL("cagar_budaya", "Cagar budaya"),
       destinasi_wisata: LAPIS_HASIL("wisata", "Destinasi wisata"),
@@ -991,6 +1033,8 @@
     // Keterangan untuk lapisan yang dicentang di menu ▤.
     function ketPilihan(x) {
       if (x.id === "air") return [ket("#1864ab", "Pintu air"), ket("#c92a2a", "Pintu air siaga")];
+      if (x.id === "hujan") return ketHujan(x.isi || []);
+      if (x.id === "udara") return ketUdara(x.isi || []);
       const bentuk = x.id === "hijau" ? "area" : { fill: "area", line: "garis" }[RUPA[x.id]?.jenis] || "titik";
       return [ket(x.warna, x.label, bentuk)];
     }
@@ -1342,10 +1386,48 @@
         gambarLapis(h.peta, batas);
       },
 
-      kualitas_udara(h, kotak) {
-        unsur("h2", "Kualitas udara (perkiraan model)", kotak);
-        tabel(kotak, ["Kota", "Kategori", "AQI"], h.wilayah.map((x) => [x.kota.replace("Jakarta ", ""), x.kategori, x.aqi]));
-        unsur("small", "PM2.5 " + h.wilayah.map((x) => `${x.kota.replace("Jakarta ", "")} ${angka(x.pm25)}`).join(", ") + " µg/m³", kotak);
+      kualitas_udara(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        if (h.model) {
+          tabel(kotak, ["Kota", "Kategori", "AQI"], h.wilayah.map((x) => [x.kota.replace("Jakarta ", ""), x.kategori, x.aqi]));
+          unsur("small", h.catatan, kotak);
+          return;
+        }
+        unsur("div", `${h.stasiun.length} stasiun · data terbaru pukul ${h.jam}`, kotak, "angka");
+        const baris = (x) => [x.nama, x.ispu, x.kategori];
+        if (h.wilayah.length) tabel(kotak, ["Kota", "ISPU", "Kategori"],
+          h.wilayah.map((x) => [x.kota.replace("Jakarta ", ""), x.ispu, x.kategori]));
+        const rinci = unsur("details", null, kotak);
+        unsur("summary", "Per stasiun, dari yang tertinggi", rinci);
+        rinci.open = !h.wilayah.length;
+        tabel(unsur("div", null, rinci, "daftar"), ["Stasiun", "ISPU", "Kategori"], h.stasiun.map(baris));
+        unsur("small", h.catatan, kotak);
+        gambarTitik(h.stasiun.map(titikUdara), new maplibregl.LngLatBounds());
+        // Stasiun di Kepulauan Seribu tetap digambar, tetapi pandangan peta tidak ditarik ke sana.
+        const darat = h.stasiun.filter((x) => x.ll[1] < -6.05);
+        (darat.length ? darat : h.stasiun).forEach((x) => batas.extend(x.ll));
+      },
+
+      curah_hujan(h, kotak, batas) {
+        unsur("h2", h.judul, kotak);
+        unsur("div", `${h.jumlah_basah} dari ${h.jumlah} pos mencatat hujan · pukul ${h.jam}`, kotak, "angka");
+        const baris = (x) => [x.nama, `${angka(x.mm)} mm`, `${angka(x.minggu)} mm`];
+        const judul = ["Pos", "Hari ini", "7 hari"];
+        // Untuk seluruh Jakarta, pos di hulu (Bogor, Depok, dan sekitarnya) disebut terpisah.
+        const seluruh = h.judul === "Curah hujan di Jakarta";
+        const dalam = h.pos.filter((x) => !seluruh || x.jakarta), luar = h.pos.filter((x) => !dalam.includes(x));
+        tabel(kotak, judul, dalam.slice(0, 6).map(baris));
+        for (const [nama, daftar] of [["Semua pos", dalam], ["Pos di hulu, luar Jakarta", luar]]) {
+          if (!daftar.length || (daftar === dalam && dalam.length <= 6)) continue;
+          const rinci = unsur("details", null, kotak);
+          unsur("summary", `${nama} (${daftar.length})`, rinci);
+          tabel(unsur("div", null, rinci, "daftar"), judul, daftar.map(baris));
+        }
+        unsur("small", h.catatan, kotak);
+        gambarTitik(h.pos.map(titikHujan), new maplibregl.LngLatBounds());
+        // Pos di hulu tetap digambar, tetapi pandangan peta tidak ditarik sampai Bogor.
+        const fokus = h.pos.filter((x) => x.jakarta && x.ll[1] < -6.05);
+        (fokus.length ? fokus : h.pos).forEach((x) => batas.extend(x.ll));
       },
 
       cuaca(h, kotak) {
@@ -1471,7 +1553,8 @@
         peringatan.forEach((p) => daftar.before(unsur("div", "⚠️ " + p, null, "awas")));
         for (const x of wilayah) unsur("li", `${lambang(x.kode)} ${x.kota.replace("Jakarta ", "")}: ${x.suhu}° ${x.cuaca}`, daftar);
         if (udara.length) daftar.after(unsur("div",
-          `Udara ${udara[0].kota.replace("Jakarta ", "")}: ${udara[0].kategori} (AQI ${udara[0].aqi}, model)`, null, "udara"));
+          `Udara ${udara[0].kota.replace("Jakarta ", "")}: ${udara[0].kategori} (${udara[0].ispu === undefined
+            ? `AQI ${udara[0].aqi}, model` : `ISPU ${udara[0].ispu}, ${udara[0].jumlah} stasiun`})`, null, "udara"));
         kotak.querySelector("small").textContent = `Prakiraan BMKG, sekitar pukul ${utama.jam} WIB. Angka atas: ${utama.kota}.`;
         kotak.hidden = false;
       } catch { kotak.hidden = true; }

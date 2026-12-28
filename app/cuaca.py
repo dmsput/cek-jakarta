@@ -58,11 +58,39 @@ def sekarang():
     return hasil
 
 
+def ke_depan(jam=24):
+    """Perkiraan hujan beberapa jam ke depan, per rentang waktu yang keadaannya sama."""
+    kini = datetime.now(timezone.utc)
+    slot = {}  # waktu WIB -> {cuaca hujan: [kota]}
+    for kota, (_, daftar) in semua().items():
+        for x in daftar:
+            t = datetime.strptime(x["utc_datetime"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+            if not kini < t <= kini + timedelta(hours=jam):
+                continue
+            hujan = slot.setdefault(t.astimezone(WIB), {})
+            if "hujan" in x["weather_desc"].lower():
+                hujan.setdefault(x["weather_desc"].lower(), []).append(kota.replace("Jakarta ", ""))
+    hari_ini = kini.astimezone(WIB).date()
+    sebut = lambda t: t.strftime("%H.%M") + ("" if t.date() == hari_ini else " besok")
+    rentang = []  # [awal, akhir, keterangan]
+    for t in sorted(slot):
+        isi = "; ".join(f"{nama} di " + ("semua kota" if len(k) == len(WILAYAH) else "Jakarta " + ", ".join(k))
+                        for nama, k in slot[t].items()) or "tidak diperkirakan hujan"
+        if rentang and rentang[-1][2] == isi:
+            rentang[-1][1] = t
+        else:
+            rentang.append([t, t, isi])
+    return [f"- {sebut(a)}" + (f" sampai {sebut(b)}" if b != a else "") + f": {isi}" for a, b, isi in rentang]
+
+
 def cuaca():
-    """Untuk chat: prakiraan cuaca Jakarta saat ini."""
+    """Untuk chat: prakiraan cuaca Jakarta saat ini dan hujan 24 jam ke depan."""
     daftar = sekarang()
     if not daftar:
         return {"galat": "prakiraan BMKG tidak bisa diambil saat ini"}
     teks = f"Prakiraan BMKG sekitar pukul {daftar[0]['jam']} WIB:\n" + "\n".join(
         f"- {x['kota']}: {x['cuaca']}, {x['suhu']}°C" for x in daftar)
+    depan = ke_depan()
+    if depan:
+        teks += "\nPerkiraan 24 jam ke depan:\n" + "\n".join(depan)
     return {"wilayah": daftar, "teks": teks}

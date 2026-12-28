@@ -15,7 +15,8 @@ Disusun 24 Desember 2026. Status sumber berasal dari pencarian web hari itu; yan
 | CCTV lalu lintas | siaran langsung di peta | repo jakarta-traffic-webgis | **jalan** | perlu internet; syarat pakai siaran belum dicek |
 | Info umum | sejarah, budaya, tempat | Wikipedia (CC BY-SA 4.0) | **jalan** | dijawab dari kutipan |
 | Daerah rawan banjir | apakah daerah ini rawan banjir | [InaRISK BNPB](https://inarisk.bnpb.go.id) | belum | **syarat pakai belum diketahui** |
-| Kualitas udara | bagaimana udara di Cilincing sekarang | [udara.jakarta.go.id](https://udara.jakarta.go.id) | belum | unduhan atau API belum ketemu |
+| Kualitas udara | bagaimana udara di Cilincing sekarang | Stasiun DLH lewat Jakarta Satu | **jalan** | indeks ISPU; izin pakai belum dicek |
+| Curah hujan | sedang hujan di mana | Posko Banjir DSDA | **jalan** | akumulasi hari ini; izin pakai belum dicek |
 | Ketinggian | daerah mana yang rendah | [Copernicus DEM 30 m](https://registry.opendata.aws/copernicus-dem/) atau [DEMNAS](https://big.go.id/en/content/produk/demnas) | belum | perlu unduh |
 | Tata ruang | zonasi lahan di sini apa | [Jakarta Satu](https://jakartasatu.jakarta.go.id) | belum | format unduhan belum dicek |
 | Data resmi lain | beragam | [Satu Data Jakarta](https://satudata.jakarta.go.id) | belum | isi spasialnya belum dicek |

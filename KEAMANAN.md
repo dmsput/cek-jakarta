@@ -56,6 +56,6 @@ Checklist ini mengurangi risiko, bukan menghilangkannya. Pilihan paling aman tet
 - [ ] Sebelum dibuka ke umum: cek syarat penggunaan siaran CCTV tiap operator. Hanya jenis kendaraan dan kepadatan; tidak ada pembacaan pelat atau penyimpanan gambar.
 - [x] `/api/kutipan` hanya membaca indeks artikel lokal (120 per menit, panjang pertanyaan dibatasi).
 - [x] `/api/cari` mencari di data lokal saja (120 per menit); ketikan dikirim di badan permintaan, jadi tidak ikut tercatat di log.
-- [ ] Alamat tinggi muka air adalah berkas data yang dipakai situs Posko Banjir, bukan API resmi berdokumen. Cek izin pakainya sebelum dibuka ke umum.
+- [ ] Alamat tinggi muka air dan curah hujan adalah berkas data yang dipakai situs Posko Banjir, bukan API resmi berdokumen. Cek izin pakainya, juga izin data stasiun udara Jakarta Satu, sebelum dibuka ke umum.
 - [x] Teks artikel dan balasan BMKG diperlakukan sebagai data: model hanya punya fungsi baca, dan halaman menampilkannya lewat `textContent`.
 - [ ] Container `app` masih bisa mengakses internet (jaringan `luar`). Sebelum dibuka ke umum, batasi keluarannya.

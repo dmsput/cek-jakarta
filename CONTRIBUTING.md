@@ -37,4 +37,4 @@ Tambahkan berkas di `catatan/` (baris pertama judul `# Layanan: ...`, isi pendek
 
 ## Sumber data dan atribusi
 
-Peta dan fasilitas: © kontributor OpenStreetMap (ODbL). Penduduk: WorldPop (CC BY 4.0). Artikel: Wikipedia bahasa Indonesia (CC BY-SA 4.0). Cuaca dan gempa: BMKG. Halte dan rute: GTFS Transjakarta (lisensi belum dicek). Genangan, jalur sepeda, cagar budaya, dan wisata: Jakarta Satu, Pemprov DKI (ketentuan pakai tidak tertulis; datanya jangan diunggah). Kualitas udara: CAMS lewat Open-Meteo (CC BY 4.0).
+Peta dan fasilitas: © kontributor OpenStreetMap (ODbL). Penduduk: WorldPop (CC BY 4.0). Artikel: Wikipedia bahasa Indonesia (CC BY-SA 4.0). Cuaca dan gempa: BMKG. Halte dan rute: GTFS Transjakarta (lisensi belum dicek). Genangan, jalur sepeda, cagar budaya, dan wisata: Jakarta Satu, Pemprov DKI (ketentuan pakai tidak tertulis; datanya jangan diunggah). Curah hujan: Posko Banjir DSDA Jakarta. Kualitas udara: stasiun DLH lewat Jakarta Satu; cadangannya CAMS lewat Open-Meteo (CC BY 4.0).

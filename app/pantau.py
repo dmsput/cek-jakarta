@@ -1,5 +1,5 @@
-"""Gempa dan peringatan dini (BMKG), tinggi muka air pintu air (Posko Banjir DSDA Jakarta), dan
-kualitas udara (model CAMS lewat Open-Meteo).
+"""Gempa dan peringatan dini (BMKG), tinggi muka air dan curah hujan (Posko Banjir DSDA Jakarta),
+dan kualitas udara (stasiun DLH lewat Jakarta Satu; cadangannya model CAMS lewat Open-Meteo).
 
 Alamatnya tetap dan tidak membawa data pengguna; hasil disimpan 10 menit.
 """
@@ -15,6 +15,10 @@ from datetime import datetime, timedelta, timezone
 GEMPA = "https://data.bmkg.go.id/DataMKG/TEWS/gempadirasakan.json"
 PERINGATAN = "https://www.bmkg.go.id/alerts/nowcast/id"
 PINTU_AIR = "https://poskobanjir.dsdadki.web.id/datatma.json"
+HUJAN = "https://poskobanjir.dsdadki.web.id/datacurahhujan.json"
+STASIUN_UDARA = ("https://jakartasatu.jakarta.go.id/server/rest/services/DLH/Kualitas_Udara/MapServer/0/query"
+                 "?where=1%3D1&outFields=NAMOBJ,CO,NO2,O3,PM10,PM25,SO2,TGL,LATITUDE,LONGITUDE"
+                 "&returnGeometry=false&f=json")
 # Satu titik per kota administrasi; modelnya berkisi kasar, jadi kota bersebelahan bisa sama.
 TITIK_UDARA = {"Jakarta Pusat": (-6.18, 106.83), "Jakarta Utara": (-6.12, 106.88), "Jakarta Barat": (-6.17, 106.76),
                "Jakarta Selatan": (-6.26, 106.81), "Jakarta Timur": (-6.23, 106.90)}
@@ -24,6 +28,12 @@ UDARA = ("https://air-quality-api.open-meteo.com/v1/air-quality?current=pm2_5,pm
 # Batas atas US AQI tiap kategori.
 KATEGORI_UDARA = [(50, "Baik"), (100, "Sedang"), (150, "Tidak sehat bagi kelompok sensitif"),
                   (200, "Tidak sehat"), (300, "Sangat tidak sehat"), (10_000, "Berbahaya")]
+# Batas atas curah hujan harian (mm) tiap kategori, menurut halaman Curah Hujan Posko Banjir.
+KATEGORI_HUJAN = [(0.4, "Tidak hujan"), (20, "Ringan"), (50, "Sedang"), (100, "Lebat"), (150, "Sangat lebat"),
+                  (10_000, "Ekstrem")]
+# Batas atas indeks ISPU tiap kategori.
+KATEGORI_ISPU = [(50, "Baik"), (100, "Sedang"), (199, "Tidak sehat"), (299, "Sangat tidak sehat"),
+                 (10_000, "Berbahaya")]
 SIMPAN_DETIK = 10 * 60
 WIB = timezone(timedelta(hours=7))
 MONAS = (-6.1754, 106.8272)
@@ -123,7 +133,71 @@ def tinggi_air():
     return {"pintu": daftar, "teks": teks}
 
 
-def kualitas_udara():
+def kategori(nilai, batas):
+    return next(nama for atas, nama in batas if nilai <= atas)
+
+
+def letak(lat, lon):
+    """[lon, lat] di sekitar Jakarta, atau None. Sebagian data sumber lintang dan bujurnya tertukar."""
+    lat, lon = float(lat), float(lon)
+    if lat > 90:
+        lat, lon = lon, lat
+    return [lon, lat] if -7.5 < lat < -5 and 106 < lon < 108 else None
+
+
+def pos_hujan():
+    """Akumulasi hujan hari ini di tiap pos ukur yang masih melapor, atau None kalau tidak bisa diambil."""
+    try:
+        sekarang = datetime.now(WIB).replace(tzinfo=None)
+        daftar = []
+        for x in json.loads(ambil(HUJAN)):
+            mm, waktu = x.get("KETINGGIAN_HARI_INI"), x.get("TANGGAL_TERAKHIR")
+            if mm is None or not waktu or not x.get("LATITUDE") or not x.get("LONGITUDE"):
+                continue
+            ll = letak(x["LATITUDE"], x["LONGITUDE"])
+            if not ll:
+                continue
+            waktu = datetime.fromisoformat(waktu)
+            if sekarang - waktu > timedelta(hours=6):
+                continue
+            daftar.append({"nama": " ".join(x["NAMA_LOKASI_PEMANTAUAN"].split()), "mm": mm,
+                           "kategori": kategori(mm, KATEGORI_HUJAN), "minggu": x.get("CURAH_HUJAN_1_MINGGU") or 0,
+                           "jam": f"{waktu:%H.%M}", "jakarta": "JAKARTA" in str(x.get("KOTA_KAB")).upper(),
+                           "ll": ll})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return sorted(daftar, key=lambda x: (-x["mm"], -x["minggu"], x["nama"])) or None
+
+
+def udara_stasiun():
+    """Indeks ISPU terbaru tiap stasiun pantau DLH (paling lama 12 jam), atau None."""
+    try:
+        sekarang = datetime.now(WIB)
+        daftar = []
+        for f in json.loads(ambil(STASIUN_UDARA))["features"]:
+            a = f["attributes"]
+            nilai = {p: a[p] for p in ("PM25", "PM10", "SO2", "CO", "O3", "NO2") if a.get(p) is not None}
+            if not nilai or not a.get("TGL") or a.get("LATITUDE") is None or a.get("LONGITUDE") is None:
+                continue
+            waktu = datetime.fromtimestamp(a["TGL"] / 1000, WIB)
+            ll = letak(a["LATITUDE"], a["LONGITUDE"])
+            if not ll or sekarang - waktu > timedelta(hours=12):
+                continue
+            utama = max(nilai, key=nilai.get)
+            # Nama sumber diawali kode stasiun ("DKI67 RPTRA Rawajaya").
+            nama = " ".join(str(a.get("NAMOBJ") or "Stasiun").split())
+            kata_nama = nama.split(" ", 1)
+            if len(kata_nama) > 1 and kata_nama[0][-1].isdigit():
+                nama = kata_nama[1]
+            daftar.append({"nama": nama, "ispu": round(nilai[utama]), "kategori": kategori(nilai[utama], KATEGORI_ISPU),
+                           "polutan": "PM2.5" if utama == "PM25" else utama, "jam": f"{waktu:%H.%M}",
+                           "waktu": a["TGL"], "ll": ll})
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return sorted(daftar, key=lambda x: (-x["ispu"], x["nama"])) or None
+
+
+def udara_model():
     """PM2.5, PM10, dan indeks US AQI per kota, menurut model (bukan alat ukur di lapangan)."""
     try:
         data = json.loads(ambil(UDARA))
@@ -141,4 +215,5 @@ def kualitas_udara():
         f"- {x['kota']}: {x['kategori']} (AQI {x['aqi']}, PM2.5 {str(x['pm25']).replace('.', ',')} µg/m³)"
         for x in daftar)
     teks += "\nIni hitungan model skala kasar, bukan alat ukur di lapangan."
-    return {"wilayah": daftar, "teks": teks}
+    return {"judul": "Kualitas udara (perkiraan model)", "model": True, "wilayah": daftar, "stasiun": [],
+            "catatan": "Hitungan model skala kasar, dipakai karena data stasiun tidak bisa diambil.", "teks": teks}

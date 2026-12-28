@@ -1,15 +1,18 @@
-"""Lapisan dari Jakarta Satu: riwayat genangan, jalur sepeda, cagar budaya, dan destinasi wisata.
+"""Lapisan dari Jakarta Satu (riwayat genangan, jalur sepeda, cagar budaya, destinasi wisata) serta
+curah hujan dan kualitas udara per daerah.
 
-Berkasnya dibuat scripts/jakartasatu.py (web/data/*.geojson). Semua angka dihitung dari berkas itu,
-bukan oleh model.
+Berkas lapisan dibuat scripts/jakartasatu.py (web/data/*.geojson); hujan dan udara diambil lewat
+pantau.py. Semua angka dihitung dari data itu, bukan oleh model.
 """
 
 import json
 import os
 import re
 from collections import Counter
+from datetime import datetime
 from statistics import median
 
+import pantau
 import terdekat
 
 from info import wilayah
@@ -249,11 +252,115 @@ def jalur_sepeda(daerah=""):
             "peta": peta("sepeda", judul, isi, garis)}
 
 
+# ---------- curah hujan dan kualitas udara (hasil ukur, diambil saat ditanya) ----------
+
+def di_daerah(daftar, daerah):
+    """(judul, titik di daerah itu). Kalau di sana tidak ada alat, dipakai tiga yang terdekat."""
+    ll = lambda x: (x["ll"][1], x["ll"][0])
+    if not daerah:
+        return "Jakarta", daftar
+    ini = lingkup(daerah)
+    if ini:
+        judul, wil = ini
+        if judul == "Jakarta":
+            return judul, daftar
+        isi = [x for x in daftar if termasuk(*ll(x), wil)]
+        if isi:
+            return judul, isi
+        titik = [titik_wakil({"type": "LineString", "coordinates": c}) for w in wil for c in w["garis"]]
+        asal = (median(a for a, _ in titik), median(o for _, o in titik))
+    else:
+        lokasi = pusat(daerah)
+        if not lokasi:
+            return None
+        judul, asal = lokasi
+    dekat = sorted(daftar, key=lambda x: meter(asal, ll(x)))[:3]
+    return f"sekitar {judul} (3 alat terdekat)", sorted(dekat, key=daftar.index)
+
+
+def angka(v):
+    return f"{v:g}".replace(".", ",")
+
+
+def curah_hujan(daerah=""):
+    """Hujan yang terukur hari ini di pos Posko Banjir DSDA."""
+    semua = pantau.pos_hujan()
+    if not semua:
+        return {"galat": "data curah hujan tidak bisa diambil saat ini"}
+    ada = di_daerah(semua, daerah)
+    if not ada:
+        return {"galat": "tempat tidak ditemukan di OpenStreetMap", "dicari": daerah}
+    judul, isi = ada
+    seluruh = judul == "Jakarta"
+    dalam = [x for x in isi if x["jakarta"]] if seluruh else isi
+    hulu = [x for x in isi if not x["jakarta"] and x["mm"] >= 0.5] if seluruh else []
+    basah = [x for x in dalam if x["mm"] >= 0.5]
+    jam = max(x["jam"] for x in isi)
+    sebut_pos = lambda d: ", ".join(f"{x['nama']} {angka(x['mm'])} mm ({x['kategori'].lower()})" for x in d[:4])
+    # Sambungkan dengan riwayat: pos yang sedang hujan dan daerahnya sering tergenang.
+    for x in basah[:8]:
+        riwayat = genangan_dekat(x["ll"][1], x["ll"][0], 1000)
+        x["genangan"] = riwayat["jumlah"] if riwayat else None
+    teks = f"Curah hujan hari ini di {judul}, menurut pos ukur Posko Banjir DSDA pukul {jam}: "
+    if basah:
+        teks += f"{len(basah)} dari {len(dalam)} pos mencatat hujan. Tertinggi: {sebut_pos(basah)}."
+        if basah[0].get("genangan"):
+            teks += f" Dalam 1 km dari {basah[0]['nama']} ada {basah[0]['genangan']} catatan genangan."
+    else:
+        teks += f"belum ada hujan tercatat di {len(dalam)} pos."
+    if hulu:
+        teks += f" Di hulu (luar Jakarta): {sebut_pos(hulu)}."
+    minggu = sorted(dalam, key=lambda x: -x["minggu"])[:3]
+    if minggu and minggu[0]["minggu"]:
+        teks += " Akumulasi 7 hari tertinggi: " + ", ".join(f"{x['nama']} {angka(x['minggu'])} mm" for x in minggu) + "."
+    catatan = "Angka ini hanya di titik pos ukur, dan bukan peringatan banjir."
+    return {"judul": f"Curah hujan di {judul}", "jam": jam, "jumlah_basah": len(basah), "jumlah": len(dalam),
+            "pos": isi, "catatan": catatan, "teks": f"{teks} {catatan}"}
+
+
+def kualitas_udara(daerah=""):
+    """Indeks ISPU dari stasiun pantau DLH; kalau tidak bisa diambil, perkiraan model."""
+    semua = pantau.udara_stasiun()
+    if not semua:
+        return pantau.udara_model()
+    ada = di_daerah(semua, daerah)
+    if not ada:
+        return {"galat": "tempat tidak ditemukan di OpenStreetMap", "dicari": daerah}
+    judul, isi = ada
+    jam = f"{datetime.fromtimestamp(max(x['waktu'] for x in semua) / 1000, pantau.WIB):%H.%M}"
+    per_kota = []
+    for kota in ("Jakarta Pusat", "Jakarta Utara", "Jakarta Barat", "Jakarta Selatan", "Jakarta Timur"):
+        ini = lingkup(kota)
+        nilai = [x["ispu"] for x in semua if ini and termasuk(x["ll"][1], x["ll"][0], ini[1])]
+        if nilai:
+            tengah = round(median(nilai))
+            per_kota.append({"kota": kota, "ispu": tengah, "jumlah": len(nilai),
+                             "kategori": pantau.kategori(tengah, pantau.KATEGORI_ISPU)})
+    if judul == "Jakarta":
+        ringkas = "; ".join(f"{x['kota']} {x['kategori']} (ISPU {x['ispu']})" for x in per_kota)
+        teks = f"Kualitas udara Jakarta dari {len(isi)} stasiun DLH, data terbaru pukul {jam}. Nilai tengah per kota: {ringkas}."
+    else:
+        teks = f"Kualitas udara di {judul}, data terbaru pukul {jam}: " + "; ".join(
+            f"{x['nama']} {x['kategori']} (ISPU {x['ispu']}, {x['polutan']})" for x in isi[:4]) + "."
+    buruk = [x for x in isi if x["ispu"] > 100]
+    if buruk:
+        teks += f" Stasiun berstatus tidak sehat atau lebih buruk: {len(buruk)}, antara lain " + ", ".join(
+            f"{x['nama']} (ISPU {x['ispu']})" for x in buruk[:3]) + "."
+    catatan = "ISPU: 0–50 baik, 51–100 sedang, di atas 100 tidak sehat. Nilai berlaku di sekitar stasiun."
+    return {"judul": f"Kualitas udara di {judul}", "model": False, "jam": jam,
+            "wilayah": per_kota if judul == "Jakarta" else [], "stasiun": isi, "catatan": catatan, "teks": teks}
+
+
 # ---------- pertanyaan yang jelas maksudnya: dijalankan tanpa model ----------
 
 TOPIK = [
     ("kualitas_udara", re.compile(r"\b(kualitas udara|polusi|pm ?2 ?5|aqi|ispu)\b"
                                   r"|\budara\b.*\b(sekarang|hari ini|saat ini|bersih|kotor|sehat)\b")),
+    # "Nanti/besok hujan?" adalah prakiraan (BMKG), bukan hasil ukur.
+    ("curah_hujan", re.compile(r"^(?!.*\b(nanti|besok|lusa|akan|prakiraan|perkiraan|ramalan)\b)"
+                               r".*(\bcurah hujan\b|\bpos hujan\b"
+                               r"|\bhujan\b.*\b(sekarang|hari ini|saat ini|di mana|dimana|lebat|deras)\b"
+                               r"|\b(sedang|di mana|dimana|apakah)\b.*\bhujan\b)")),
     ("genangan", re.compile(r"\b(genangan|tergenang|(rawan|riwayat|sering|langganan|pernah|daerah|titik) banjir)\b"
                             r"|\bbanjir\b.*\b(di|daerah|kelurahan|kecamatan|sekitar)\b"
                             r"|\b(di|daerah|kelurahan|kecamatan|sekitar)\b.*\bbanjir\b")),
@@ -270,7 +377,9 @@ ISIAN = set(("apakah apa ada saja di sekitar dekat yang mana daerah wilayah kawa
              "langganan riwayat data catatan peta tampilkan tunjukkan lihat cek berapa banyak daftar tempat "
              "destinasi objek obyek lokasi titik wisata kuliner sejarah religi belanja keluarga alam budaya seni "
              "olahraga mice mall mal cagar bangunan jalur lajur sepeda genangan tergenang banjir jakarta dki ke "
-             "dari dan atau itu ini dong ya kah tolong kalau bagaimana gimana").split())
+             "dari dan atau itu ini dong ya kah tolong kalau bagaimana gimana "
+             "kualitas udara polusi pm 2 5 aqi ispu curah hujan pos lebat deras sedang turun sekarang hari "
+             "saat bersih kotor sehat tidak nggak gak mana dimana kota").split())
 
 
 def daerah_dari(q):
@@ -296,8 +405,6 @@ def pintas(pertanyaan):
     nama = next((n for n, pola in TOPIK if pola.search(q)), None)
     if not nama:
         return None
-    if nama == "kualitas_udara":
-        return nama, {}
     daerah = daerah_dari(q)
     if daerah is None:
         return None
