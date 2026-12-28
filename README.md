@@ -101,6 +101,8 @@ Isi `.env` dengan `UMUM=1` dan `HOST_TAMBAHAN=<nama host publik>`, buat lapisan 
 
 Lapisan pengganti lebih sedikit isinya (28 Desember 2026: 73 tempat bersejarah dan 203 destinasi) dan bukan daftar resmi.
 
+Langkah memasang di server ada di [SERVER.md](SERVER.md).
+
 ## Menjalankan tahap 1
 
 Dari folder `E:\webgis-indonesia`. Simpan GTFS Transjakarta sebagai `data/gtfs/transjakarta_gtfs.zip`, lalu:

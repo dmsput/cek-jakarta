@@ -1,0 +1,5 @@
+# Sertifikat HTTPS diurus otomatis. X-Forwarded-For dari pengunjung diganti dengan alamat aslinya.
+{$SITUS} {
+	encode gzip
+	reverse_proxy app:8000
+}

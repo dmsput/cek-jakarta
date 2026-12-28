@@ -1,5 +1,6 @@
 data/
 web/data/
+dist/
 .venv/
 .env
 __pycache__/
