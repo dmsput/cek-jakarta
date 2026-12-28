@@ -55,6 +55,20 @@
     #hasil td:not(:first-child):not(:last-child) { white-space: nowrap; }
     #hasil small { display: block; margin-top: 6px; color: #555; max-width: 300px; }
     #bawah { display: contents; }
+    #ket {
+      position: absolute; bottom: 34px; left: 370px; right: 340px; margin: 0 auto; width: fit-content; z-index: 1;
+      display: flex; flex-wrap: wrap; gap: 3px 12px; box-sizing: border-box; background: #fff; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 6px 10px; font-size: 12px;
+    }
+    #ket[hidden] { display: none; }
+    #ket span { display: inline-flex; align-items: center; gap: 5px; }
+    #ket i { width: 10px; height: 10px; flex: none; }
+    #ket i.titik { border-radius: 50%; }
+    #ket i.pin { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+    #ket i.garis { width: 14px; height: 3px; }
+    #ket i.area { opacity: .55; border-radius: 2px; }
+    #ket i.gradasi { width: 40px; border: 1px solid #ddd; }
+    @media (max-width: 900px) { #ket { left: 12px; right: 334px; } }
     #kecil { display: none; }
     #tutup { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 18px; cursor: pointer; }
     .warna { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
@@ -112,6 +126,7 @@
         max-height: calc(100% - 140px); pointer-events: none;
       }
       #bawah > * { pointer-events: auto; }
+      #ket { position: static; flex: none; align-self: flex-start; margin: 0; }
       #chat { position: relative; right: auto; bottom: auto; flex: none; width: auto; }
       #riwayat { max-height: 14vh; }
       #hasil {
@@ -152,6 +167,7 @@
     <ul hidden></ul>
   </div>
   <div id="bawah">
+  <div id="ket" aria-label="Keterangan warna" hidden></div>
   <aside id="hasil" hidden aria-live="polite">
     <button type="button" id="kecil" aria-label="Kecilkan hasil">▾</button>
     <button type="button" id="tutup" aria-label="Tutup hasil">×</button>
@@ -668,10 +684,11 @@
         label.append(x.label);
         centang.onchange = async () => {
           const lp = "lp-" + x.id;
-          if (!centang.checked) { peta.getLayer(lp) && peta.setLayoutProperty(lp, "visibility", "none"); return; }
+          if (!centang.checked) { peta.getLayer(lp) && peta.setLayoutProperty(lp, "visibility", "none"); return gambarKeterangan(); }
           try {
             await x.muat();
             peta.setLayoutProperty(lp, "visibility", centang.checked ? "visible" : "none");
+            gambarKeterangan();
           } catch (e) {
             centang.checked = false;
             pesan("Gagal memuat lapisan: " + e.message);
@@ -888,6 +905,7 @@
       }
       kotak.ontoggle = () => {
         LAPIS.forEach((id) => peta.setLayoutProperty(id, "visibility", kotak.open ? "visible" : "none"));
+        gambarKeterangan();
         if (!kotak.open && siaran) { popup?.remove(); stopSiaran(); }
       };
       kotak.hidden = false;
@@ -912,6 +930,8 @@
       hasilIsi.replaceChildren();
       kecilkan(false);
       hasilKotak.hidden = true;
+      ketHasil = [];
+      gambarKeterangan();
     }
     document.getElementById("tutup").onclick = bersihkan;
 
@@ -924,6 +944,69 @@
       hasilIsi.scrollTop = 0;
     }
     tombolKecil.onclick = () => kecilkan(!hasilKotak.classList.contains("kecil"));
+
+    // ---------- keterangan warna ----------
+
+    // Hanya warna yang sedang ada di peta yang disebut.
+    const ketKotak = document.getElementById("ket");
+    let ketHasil = [];
+    const ket = (warna, teks, bentuk = "titik") => ({ warna, teks, bentuk });
+    const batasWilayah = (h, warna = "#495057") => h.peta?.garis?.length ? [ket(warna, "Batas wilayah", "garis")] : [];
+    const titikAcuan = (h) => h.dekat ? [ket("#c92a2a", "Titik acuan", "pin")] : [];
+    const GRADASI = ket("linear-gradient(90deg,#b10026,#feb24c,#f7fcf0)", "0–100% terjangkau", "gradasi");
+    const LAPIS_HASIL = (nama, teks, bentuk) => (h) => [ket(RUPA[nama].warna, teks, bentuk), ...batasWilayah(h)];
+    const jalanKaki = () => [5, 10, 15].map((m) => ket(WARNA[m], `${m} menit jalan kaki`, "area"));
+
+    const KETERANGAN = {
+      ringkasan_jakarta: () => [ket("#0b6e99", "Halte BRT"), ...jalanKaki()],
+      info_kecamatan: (h, brt) => [ket("#0b6e99", brt ? "Halte BRT" : "Halte"), ...(brt ? jalanKaki() : [])],
+      info_kota: () => [GRADASI],
+      peringkat_kecamatan: () => [GRADASI],
+      cari_rute: (h) => [ket("#c92a2a", "Asal", "pin"), ket("#2b8a3e", "Tujuan", "pin"), ket("#495057", "Halte naik/turun", "pin"),
+        ...h.peta.garis.map((g, i) => ket(["#c92a2a", "#1864ab", "#2b8a3e"][i % 3], `Bus ke-${i + 1}`, "garis"))],
+      info_rute: (h) => (h.peta?.garis || []).map((g, i) =>
+        ket(["#c92a2a", "#1864ab", "#2b8a3e"][i % 3], `Arah ke ${h.arah[i]?.ke ?? i + 1}`, "garis")),
+      info_halte: () => [ket("#0b3d5c", "Halte", "pin")],
+      halte_terdekat: () => [ket("#c92a2a", "Titik acuan", "pin"), ket("#0b3d5c", "Halte", "pin")],
+      halte_sekitar: (h) => [...(h.peta.titik.some((x) => x.brt) ? [ket("#c92a2a", "Halte BRT")] : []),
+        ...(h.peta.titik.some((x) => !x.brt) ? [ket("#0b3d5c", "Halte lain")] : []), ...batasWilayah(h, "#c92a2a")],
+      cek_lokasi: (h) => {
+        const per = new Map();  // jenis yang warnanya sama disebut sekali: "Rumah sakit / Puskesmas"
+        for (const x of h.dekat) per.set(x.warna, [...(per.get(x.warna) || []), x.apa]);
+        return [ket("#c92a2a", "Lokasi dicek", "pin"), ...[...per].map(([warna, apa]) => ket(warna, apa.join(" / "))),
+          ...(h.peta.area.length ? [ket("#1c7ed6", "10 menit jalan kaki", "area")] : [])];
+      },
+      fasilitas: (h) => [...titikAcuan(h), ket(h.peta.titik[0]?.warna || "#0b3d5c", "Fasilitas yang dicari"), ...batasWilayah(h)],
+      stasiun: (h) => [...titikAcuan(h), ket("#6741d9", "Stasiun")],
+      ruang_hijau: (h) => [ket("#2b8a3e", "Ruang hijau", "area"), ...batasWilayah(h)],
+      halte_tersibuk: () => [ket("#c92a2a", "Halte tersibuk")],
+      gempa: () => [ket("#c92a2a", "Pusat gempa")],
+      tinggi_air: () => [ket("#1864ab", "Pos normal"), ket("#c92a2a", "Pos siaga")],
+      genangan: LAPIS_HASIL("genangan", "Pernah tergenang", "area"),
+      cagar_budaya: LAPIS_HASIL("cagar_budaya", "Cagar budaya"),
+      destinasi_wisata: LAPIS_HASIL("wisata", "Destinasi wisata"),
+      jalur_sepeda: LAPIS_HASIL("sepeda", "Jalur sepeda", "garis")
+    };
+
+    // Keterangan untuk lapisan yang dicentang di menu ▤.
+    function ketPilihan(x) {
+      if (x.id === "air") return [ket("#1864ab", "Pintu air"), ket("#c92a2a", "Pintu air siaga")];
+      const bentuk = x.id === "hijau" ? "area" : { fill: "area", line: "garis" }[RUPA[x.id]?.jenis] || "titik";
+      return [ket(x.warna, x.label, bentuk)];
+    }
+
+    function gambarKeterangan() {
+      const tampil = (x) => peta.getLayer("lp-" + x.id) && peta.getLayoutProperty("lp-" + x.id, "visibility") !== "none";
+      const daftar = [...ketHasil, ...PILIHAN.filter(tampil).flatMap(ketPilihan)];
+      if (document.getElementById("cctv").open) daftar.push(ket("#212529", "CCTV (angka: jumlah kamera)"));
+      ketKotak.replaceChildren();
+      for (const x of new Map(daftar.map((x) => [x.bentuk + x.warna + x.teks, x])).values()) {
+        const baris = unsur("span", null, ketKotak);
+        unsur("i", null, baris, x.bentuk).style.background = x.warna;
+        baris.append(x.teks);
+      }
+      ketKotak.hidden = !ketKotak.childElementCount;
+    }
 
     // ---------- isi kotak hasil, satu fungsi per jenis data ----------
 
@@ -1347,6 +1430,8 @@
         }
       }
       hasilKotak.hidden = false;
+      ketHasil = sah.flatMap((d) => KETERANGAN[d.fungsi]?.(d.hasil, /brt/i.test(pertanyaan)) || []);
+      gambarKeterangan();
       if (!batas.isEmpty()) {
         // Sisakan ruang untuk kedua kotak; di layar sempit ruangnya di atas dan bawah.
         const { clientWidth: l, clientHeight: t } = peta.getContainer();
@@ -1355,7 +1440,7 @@
           // Di HP kedua kotak menumpuk di bawah; di layar sedang hasil di atas dan chat di bawah.
           const hp = l <= 600;
           const atas = hp ? 110 : hasilKotak.offsetTop + hasilKotak.offsetHeight + 28;
-          const bawah = hp ? t - hasilKotak.getBoundingClientRect().top + 20 : chat.offsetHeight + 50;
+          const bawah = hp ? t - (ketKotak.hidden ? hasilKotak : ketKotak).getBoundingClientRect().top + 20 : chat.offsetHeight + 50;
           // Kalau sisa ruangnya terlalu sempit, pakai bagian tengah layar saja.
           const tengah = Math.round(t * 0.3);
           ruang = atas + bawah < t - (hp ? 120 : 250) ? { top: atas, bottom: bawah, left: 40, right: 40 }

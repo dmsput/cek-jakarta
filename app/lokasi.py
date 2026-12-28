@@ -428,7 +428,7 @@ def cek_lokasi(tempat="", titik_peta=None, judul=""):
         tambah("Halte BRT", dekat_brt, ket_halte, "#c92a2a")
     tambah("Stasiun", paling_dekat(asal, [(s["lat"], s["lon"], s) for s in muat(STASIUN)]),
            lambda s: f"{s['nama']} ({s['jenis']})", "#6741d9")
-    for jenis, warna in (("rumah sakit", "#e8590c"), ("puskesmas", "#e8590c"), ("sekolah", "#f08c00"),
+    for jenis, warna in (("rumah sakit", "#e8590c"), ("puskesmas", "#e8590c"), ("sekolah", "#f59f00"),
                          ("pasar", "#2b8a3e"), ("taman", "#2b8a3e")):
         tambah(jenis.capitalize(), paling_dekat(asal, daftar_fasilitas(jenis)), str, warna)
 
