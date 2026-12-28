@@ -1,6 +1,7 @@
 """Unduh lapisan terbuka dari Jakarta Satu (server peta Pemprov DKI) ke web/data/.
 
-Ketentuan pakai layanan ini tidak tertulis, jadi hasilnya untuk dipakai sendiri dan tidak ikut git.
+Syarat ketentuan Jakarta Satu (jakartasatu.jakarta.go.id/geoportal/syarat-ketentuan) melarang memperbanyak
+atau menyalin layanan tanpa izin tertulis. Minta izin dulu; hasil unduhan tidak ikut git.
 Hanya kolom yang disebut di bawah yang diminta: nama petugas, pelapor, foto, email, dan telepon
 yang ada di sebagian layanan tidak pernah diunduh.
 

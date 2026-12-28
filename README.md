@@ -65,7 +65,7 @@ Mau ikut mengembangkan? Baca [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Tahap | Isi | Status |
 |---|---|---|
-| 1 | Data halte dari GTFS | jalan dengan data asli (lisensi belum dicek) |
+| 1 | Data halte dari GTFS | jalan dengan data asli (CC BY 4.0) |
 | 2 | Jangkauan jalan kaki 5, 10, 15 menit dari titik BRT (Valhalla) | jalan, belum divalidasi di lapangan |
 | 3 | Persentase penduduk terlayani (WorldPop) | jalan, angka model |
 | 4 | Chat dengan LLM lokal (llama.cpp): angka wilayah, halte terdekat, rute antar tempat, isi rute, rute di satu halte, dan tarif; peta dan kotak hasil muncul sesuai pertanyaan | jalan, lihat hasil uji |
@@ -183,7 +183,7 @@ Untuk riwayat genangan, jalur sepeda, cagar budaya, dan destinasi wisata (dari s
 & "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\jakartasatu.py
 ```
 
-Ketentuan pakai layanan Jakarta Satu tidak tertulis, jadi hasil unduhannya untuk dipakai sendiri: tidak ikut di repo, dan jangan disebarkan sebelum izinnya jelas. Riwayat genangan adalah catatan kejadian, bukan peta risiko banjir. Curah hujan (Posko Banjir DSDA) dan kualitas udara (stasiun DLH lewat Jakarta Satu) diambil langsung saat diminta, tanpa unduhan; alamat curah hujan adalah berkas yang dipakai situs Posko Banjir, bukan API berdokumen. Kalau data stasiun udara tidak bisa diambil, dipakai perkiraan model ([Open-Meteo](https://open-meteo.com/en/docs/air-quality-api), CC BY 4.0, gratis untuk pemakaian nonkomersial).
+[Syarat ketentuan Jakarta Satu](https://jakartasatu.jakarta.go.id/geoportal/syarat-ketentuan) (dibaca 28 Desember 2026) melarang memperbanyak, menyalin, menjual, atau mengeksploitasi bagian layanannya tanpa izin tertulis. Minta izin ke jakartasatu@jakarta.go.id sebelum memakainya; hasil unduhan tidak ikut di repo dan jangan disebarkan. Riwayat genangan adalah catatan kejadian, bukan peta risiko banjir. Curah hujan (Posko Banjir DSDA) dan kualitas udara (stasiun DLH lewat Jakarta Satu) diambil langsung saat diminta, tanpa unduhan; alamat curah hujan adalah berkas yang dipakai situs Posko Banjir, bukan API berdokumen. Kalau data stasiun udara tidak bisa diambil, dipakai perkiraan model ([Open-Meteo](https://open-meteo.com/en/docs/air-quality-api), CC BY 4.0, gratis untuk pemakaian nonkomersial).
 
 Untuk pertanyaan umum tentang Jakarta, unduh artikel Wikipedia bahasa Indonesia (CC BY-SA 4.0) lalu buat indeksnya. Unduhan sengaja pelan sesuai batas Wikimedia dan bisa dilanjutkan kalau terputus:
 
@@ -249,12 +249,12 @@ Uji alurnya (selagi layanan jalan):
 
 | Data | Sumber | Ukuran | Lisensi |
 |---|---|---|---|
-| Halte dan rute | https://gtfs.transjakarta.co.id/files/file_gtfs.zip | sekitar 2,5 MB | **belum dicek** |
+| Halte dan rute | https://gtfs.transjakarta.co.id/files/file_gtfs.zip | sekitar 2,5 MB | CC BY 4.0, © PT Transportasi Jakarta ([pernyataan PPID](https://ppid.transjakarta.co.id/informasi/berkala)) |
 | Jaringan jalan | https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf | sekitar 859 MB | ODbL (OpenStreetMap) |
 | Penduduk 2026, 100 m | WorldPop R2025A, `idn_pop_2026_CN_100m_R2025A_v1.tif` | sekitar 170 MB | CC BY 4.0 (cek sebelum publikasi) |
-| Genangan, jalur sepeda, cagar budaya, wisata | https://jakartasatu.jakarta.go.id/server/rest/services | sekitar 4 MB | **tidak tertulis** |
-| Curah hujan (saat diminta) | https://poskobanjir.dsdadki.web.id/datacurahhujan.json | tidak disimpan | **tidak tertulis** |
-| Kualitas udara stasiun DLH (saat diminta) | https://jakartasatu.jakarta.go.id/server/rest/services | tidak disimpan | **tidak tertulis** |
+| Genangan, jalur sepeda, cagar budaya, wisata | https://jakartasatu.jakarta.go.id/server/rest/services | sekitar 4 MB | **perlu izin tertulis** ([syarat](https://jakartasatu.jakarta.go.id/geoportal/syarat-ketentuan)) |
+| Curah hujan (saat diminta) | https://poskobanjir.dsdadki.web.id/datacurahhujan.json | tidak disimpan | **tidak ada ketentuan**, hanya tanda hak cipta |
+| Kualitas udara stasiun DLH (saat diminta) | https://jakartasatu.jakarta.go.id/server/rest/services | tidak disimpan | **perlu izin tertulis** (syarat Jakarta Satu) |
 | Kualitas udara model, cadangan | https://air-quality-api.open-meteo.com | tidak disimpan | CC BY 4.0, gratis nonkomersial |
 
 Data penduduk WorldPop adalah hasil pemodelan, bukan sensus per rumah. Angkanya perlu dibandingkan dengan data BPS sebelum diklaim.

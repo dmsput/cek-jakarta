@@ -214,7 +214,7 @@
 
     // Tiap hasil menyebut datanya dari mana dan dihitung bagaimana.
     const WILAYAH = {
-      sumber: "Penduduk: model WorldPop 2026 (100 m, bukan sensus). Jalan dan batas kecamatan: OpenStreetMap. Halte: GTFS Transjakarta.",
+      sumber: "Penduduk: model WorldPop 2026 (100 m, bukan sensus). Jalan dan batas kecamatan: OpenStreetMap. Halte: GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0).",
       cara: "Area yang bisa dicapai jalan kaki dari tiap halte (mesin rute Valhalla, 5,1 km/jam) digabung, lalu penduduk di dalamnya dijumlahkan. Frekuensi bus tidak diperhitungkan." };
     const ANALISIS = {
       ringkasan_jakarta: WILAYAH,
@@ -222,22 +222,22 @@
       info_kota: WILAYAH,
       peringkat_kecamatan: WILAYAH,
       cari_rute: {
-        sumber: "Rute dan jadwal: GTFS Transjakarta (diunduh 24 Desember 2026). Jalan dan nama tempat: OpenStreetMap.",
+        sumber: "Rute dan jadwal: GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0) (diunduh 24 Desember 2026). Jalan dan nama tempat: OpenStreetMap.",
         cara: "Dicari gabungan tercepat dengan paling banyak 3 kali naik. Waktu di bus dari jadwal, menunggu dianggap 8 menit tiap naik, kemacetan tidak dihitung." },
       halte_terdekat: {
-        sumber: "Halte: GTFS Transjakarta. Nama tempat dan jalan: OpenStreetMap.",
+        sumber: "Halte: GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0). Nama tempat dan jalan: OpenStreetMap.",
         cara: "Jarak jalan kaki lewat jaringan jalan, diukur dari titik tengah lokasi, bukan dari pintu masuk." },
       info_rute: {
-        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        sumber: "GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0) (diunduh 24 Desember 2026).",
         cara: "Ditampilkan pola perjalanan tersering untuk tiap arah, sesuai kalender hari ini." },
       info_halte: {
-        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        sumber: "GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0) (diunduh 24 Desember 2026).",
         cara: "Peron dengan nama sama digabung, lalu dikumpulkan rute yang jadwalnya berlaku hari ini." },
       halte_sekitar: {
-        sumber: "Halte dan rute: GTFS Transjakarta. Batas kelurahan dan kecamatan: OpenStreetMap.",
+        sumber: "Halte dan rute: GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0). Batas kelurahan dan kecamatan: OpenStreetMap.",
         cara: "Halte yang titiknya di dalam batas wilayah (toleransi 40 m), atau dalam radius 500 m garis lurus untuk tempat lain. Peron bernama sama digabung." },
       cek_lokasi: {
-        sumber: "Peta dan fasilitas: OpenStreetMap. Halte: GTFS Transjakarta. Penduduk: model WorldPop 2026. Cuaca: BMKG.",
+        sumber: "Peta dan fasilitas: OpenStreetMap. Halte: GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0). Penduduk: model WorldPop 2026. Cuaca: BMKG.",
         cara: "Jarak lewat jaringan jalan kaki (Valhalla) ke titik tengah tiap tempat. Area biru: dicapai 10 menit jalan kaki." },
       fasilitas: {
         sumber: "OpenStreetMap; bisa belum lengkap, usang, atau tercatat ganda.",
@@ -249,7 +249,7 @@
         sumber: "Poligon taman, hutan, pemakaman, rumput, lahan tani, dan sejenisnya di OpenStreetMap. Penduduk: WorldPop 2026.",
         cara: "Luas hijau di dalam batas kecamatan dibagi luas kecamatan dan jumlah penduduknya. Ini batas bawah." },
       halte_tersibuk: {
-        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        sumber: "GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0) (diunduh 24 Desember 2026).",
         cara: "Keberangkatan pukul 07.00–08.00 dijumlahkan dari semua pola rute; peron bernama sama digabung." },
       gempa: {
         sumber: "BMKG (data terbuka gempa dirasakan).",
@@ -261,22 +261,22 @@
         sumber: "Posko Banjir Dinas Sumber Daya Air DKI Jakarta.",
         cara: "Tinggi muka air dan status siaga per pintu air atau pompa. Bukan peta daerah tergenang." },
       genangan: {
-        sumber: "Jakarta Satu, data genangan Dinas Sumber Daya Air DKI Jakarta. Ketentuan pakainya tidak tertulis.",
+        sumber: "Jakarta Satu, data genangan Dinas Sumber Daya Air DKI Jakarta. Syarat Jakarta Satu melarang penyalinan tanpa izin tertulis.",
         cara: "Tiap catatan adalah satu lokasi tergenang; daerah ditentukan dari titik tengah bidangnya. Riwayat, bukan peta risiko." },
       jalur_sepeda: {
-        sumber: "Jakarta Satu, data jalur sepeda Dinas Perhubungan DKI Jakarta. Ketentuan pakainya tidak tertulis.",
+        sumber: "Jakarta Satu, data jalur sepeda Dinas Perhubungan DKI Jakarta. Syarat Jakarta Satu melarang penyalinan tanpa izin tertulis.",
         cara: "Panjang dihitung dari garisnya; garis masuk suatu daerah kalau titik tengahnya di dalam batas." },
       cagar_budaya: {
-        sumber: "Jakarta Satu, data bangunan cagar budaya. Ketentuan pakainya tidak tertulis.",
+        sumber: "Jakarta Satu, data bangunan cagar budaya. Syarat Jakarta Satu melarang penyalinan tanpa izin tertulis.",
         cara: "Dihitung dari titik tengah bidang bangunan di dalam batas wilayah." },
       destinasi_wisata: {
-        sumber: "Jakarta Satu, data destinasi Dinas Pariwisata DKI Jakarta. Ketentuan pakainya tidak tertulis.",
+        sumber: "Jakarta Satu, data destinasi Dinas Pariwisata DKI Jakarta. Syarat Jakarta Satu melarang penyalinan tanpa izin tertulis.",
         cara: "Dihitung dari titik tengah bidang tiap destinasi di dalam batas wilayah." },
       kualitas_udara: {
-        sumber: "Stasiun pantau Dinas Lingkungan Hidup DKI Jakarta, lewat Jakarta Satu (ketentuan pakainya tidak tertulis). Cadangan: model CAMS lewat Open-Meteo (CC BY 4.0).",
+        sumber: "Stasiun pantau Dinas Lingkungan Hidup DKI Jakarta, lewat Jakarta Satu (syaratnya melarang penyalinan tanpa izin tertulis). Cadangan: model CAMS lewat Open-Meteo (CC BY 4.0).",
         cara: "Indeks ISPU polutan tertinggi di tiap stasiun; angka kota adalah nilai tengah stasiun di kota itu. Data lebih tua dari 12 jam tidak dipakai." },
       curah_hujan: {
-        sumber: "Posko Banjir Dinas Sumber Daya Air DKI Jakarta (ketentuan pakainya tidak tertulis).",
+        sumber: "Posko Banjir Dinas Sumber Daya Air DKI Jakarta (tidak mencantumkan ketentuan pakai).",
         cara: "Akumulasi hujan hari ini per pos ukur; kategori menurut halaman curah hujan Posko Banjir. Catatan genangan dihitung dalam 1 km dari pos yang hujan." },
       cuaca: {
         sumber: "BMKG (data terbuka prakiraan cuaca).",
@@ -285,7 +285,7 @@
         sumber: "Wikipedia bahasa Indonesia (lisensi CC BY-SA 4.0) dan catatan yang ditambahkan sendiri.",
         cara: "Paragraf dicari menurut kata di pertanyaan; model merangkum hanya dari paragraf itu. Cek kutipannya." },
       tarif: {
-        sumber: "GTFS Transjakarta (diunduh 24 Desember 2026).",
+        sumber: "GTFS Transjakarta © PT Transportasi Jakarta (CC BY 4.0) (diunduh 24 Desember 2026).",
         cara: "Tarif per rute dikelompokkan menurut jenis layanan." } };
 
     // Semua teks dari model dan data dipasang lewat textContent, bukan HTML.

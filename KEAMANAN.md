@@ -53,9 +53,9 @@ Checklist ini mengurangi risiko, bukan menghilangkannya. Pilihan paling aman tet
 - [x] `scripts/cek_cctv.py` (dijalankan manual) hanya meminta daftar putar tiap kamera ke server operatornya, tanpa mengunduh video.
 - [x] Akses dari luar hanya lewat `tailscale serve` (perangkat di akun Tailscale sendiri, HTTPS). `funnel` (publik) tidak dipakai; port aplikasi tetap di 127.0.0.1. Nama PC tercatat di log sertifikat publik.
 - [ ] Sebelum dibuka ke jaringan kantor atau umum: minta izin IT; aplikasi belum punya login.
-- [ ] Sebelum dibuka ke umum: cek syarat penggunaan siaran CCTV tiap operator. Hanya jenis kendaraan dan kepadatan; tidak ada pembacaan pelat atau penyimpanan gambar.
+- [ ] Sebelum dibuka ke umum: cek syarat penggunaan siaran CCTV tiap operator. Hanya jenis kendaraan dan kepadatan; tidak ada pembacaan pelat atau penyimpanan gambar. Dicek 28 Desember 2026: binamarga.pu.go.id tidak mencantumkan ketentuan siaran; jakcctv.jakarta.go.id meminta login, jadi pemakaian siarannya perlu ditanyakan; situs operator tol lain belum dicek.
 - [x] `/api/kutipan` hanya membaca indeks artikel lokal (120 per menit, panjang pertanyaan dibatasi).
 - [x] `/api/cari` mencari di data lokal saja (120 per menit); ketikan dikirim di badan permintaan, jadi tidak ikut tercatat di log.
-- [ ] Alamat tinggi muka air dan curah hujan adalah berkas data yang dipakai situs Posko Banjir, bukan API resmi berdokumen. Cek izin pakainya, juga izin data stasiun udara Jakarta Satu, sebelum dibuka ke umum.
+- [ ] Alamat tinggi muka air dan curah hujan adalah berkas data yang dipakai situs Posko Banjir, bukan API resmi berdokumen. Sebelum dibuka ke umum: tanyakan izinnya ke Dinas SDA, dan minta izin tertulis Jakarta Satu (syaratnya melarang penyalinan tanpa izin).
 - [x] Teks artikel dan balasan BMKG diperlakukan sebagai data: model hanya punya fungsi baca, dan halaman menampilkannya lewat `textContent`.
 - [ ] Container `app` masih bisa mengakses internet (jaringan `luar`). Sebelum dibuka ke umum, batasi keluarannya.
