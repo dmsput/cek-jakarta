@@ -6,6 +6,7 @@ Alamatnya tetap dan tidak membawa data pengguna; hasil disimpan 10 menit.
 
 import json
 import math
+import os
 import threading
 import time
 import urllib.request
@@ -19,6 +20,12 @@ HUJAN = "https://poskobanjir.dsdadki.web.id/datacurahhujan.json"
 STASIUN_UDARA = ("https://jakartasatu.jakarta.go.id/server/rest/services/DLH/Kualitas_Udara/MapServer/0/query"
                  "?where=1%3D1&outFields=NAMOBJ,CO,NO2,O3,PM10,PM25,SO2,TGL,LATITUDE,LONGITUDE"
                  "&returnGeometry=false&f=json")
+UMUM = os.environ.get("UMUM") == "1"
+# Versi publik tidak memakai stasiun DLH: sensor komunitas di jaringan AirGradient (CC BY-SA 4.0).
+SENSOR = "https://api.airgradient.com/public/api/v1/world/locations/measures/current"
+# Batas atas PM2,5 (µg/m³) tiap kategori, mengikuti titik batas ISPU.
+KATEGORI_PM25 = [(15.5, "Baik"), (55.4, "Sedang"), (150.4, "Tidak sehat"), (250.4, "Sangat tidak sehat"),
+                 (10_000, "Berbahaya")]
 # Satu titik per kota administrasi; modelnya berkisi kasar, jadi kota bersebelahan bisa sama.
 TITIK_UDARA = {"Jakarta Pusat": (-6.18, 106.83), "Jakarta Utara": (-6.12, 106.88), "Jakarta Barat": (-6.17, 106.76),
                "Jakarta Selatan": (-6.26, 106.81), "Jakarta Timur": (-6.23, 106.90)}
@@ -42,14 +49,14 @@ _simpan = {}
 _kunci = threading.Lock()
 
 
-def ambil(alamat):
+def ambil(alamat, maks=400_000):
     with _kunci:
         lama = _simpan.get(alamat)
         if lama and time.monotonic() - lama[0] < SIMPAN_DETIK:
             return lama[1]
         minta = urllib.request.Request(alamat, headers={"User-Agent": "cek-jakarta-prototipe/0.1"})
-        with urllib.request.urlopen(minta, timeout=10) as balas:
-            isi = balas.read(400_000)
+        with urllib.request.urlopen(minta, timeout=10 if maks <= 400_000 else 25) as balas:
+            isi = balas.read(maks)
         _simpan[alamat] = (time.monotonic(), isi)
         return isi
 
@@ -195,6 +202,30 @@ def udara_stasiun():
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return sorted(daftar, key=lambda x: (-x["ispu"], x["nama"])) or None
+
+
+def udara_sensor():
+    """PM2,5 terbaru dari sensor komunitas di jaringan AirGradient (paling lama 2 jam)."""
+    try:
+        sekarang = datetime.now(WIB)
+        daftar = []
+        for x in json.loads(ambil(SENSOR, 8_000_000)):
+            lat, lon, pm = x.get("latitude"), x.get("longitude"), x.get("pm02")
+            # Di bawah 1 µg/m³ tidak wajar untuk udara luar Jakarta, jadi alatnya tidak dipakai.
+            if lat is None or lon is None or pm is None or pm < 1 or x.get("offline"):
+                continue
+            if not (-6.45 < lat < -5.9 and 106.6 < lon < 107.05):
+                continue
+            waktu = datetime.fromisoformat(x["timestamp"].replace("Z", "+00:00")).astimezone(WIB)
+            if sekarang - waktu > timedelta(hours=2):
+                continue
+            daftar.append({"nama": " ".join(str(x.get("publicLocationName") or "Sensor").split())[:80],
+                           "pm25": round(pm, 1), "kategori": kategori(pm, KATEGORI_PM25),
+                           "penyumbang": str(x.get("publicContributorName") or "")[:60],
+                           "jam": f"{waktu:%H.%M}", "ll": [lon, lat]})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+    return sorted(daftar, key=lambda x: (-x["pm25"], x["nama"]))
 
 
 def udara_model():

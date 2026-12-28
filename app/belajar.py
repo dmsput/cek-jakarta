@@ -3,12 +3,16 @@
 Dua berkas di folder /belajar (satu-satunya folder yang boleh ditulis):
   gagal.jsonl   pertanyaan yang tidak terjawab: waktu, teks, sebab. Tanpa IP atau pengenal tab.
   sebutan.json  nama yang tidak dikenali -> tempat yang dipilih pengguna lewat tombol "maksud Anda".
+
+Mode umum (UMUM=1, untuk dipakai orang lain): sebutan.json hanya dibaca, pilihan pengguna diingat per tab
+di memori saja, dan pertanyaan gagal masuk gagal_umum.jsonl yang dihapus setelah SIMPAN_HARI hari.
 """
 
 import difflib
 import json
 import os
 import re
+import threading
 import time
 
 FOLDER = os.environ.get("BELAJAR_DIR", "/belajar")
@@ -16,19 +20,54 @@ GAGAL = os.path.join(FOLDER, "gagal.jsonl")
 SEBUTAN = os.path.join(FOLDER, "sebutan.json")
 MAKS_LOG = 1_000_000  # byte
 MAKS_SEBUTAN = 500
+UMUM = os.environ.get("UMUM") == "1"
+GAGAL_UMUM = os.path.join(FOLDER, "gagal_umum.jsonl")
+SIMPAN_HARI = 30
+MAKS_SESI = 200
 
 _isi = {}
+_kunci_berkas = threading.Lock()
+_milik = threading.local()  # tab yang sedang dilayani permintaan ini
+_per_sesi = {}  # mode umum: tab -> {sebutan: calon}
 
 
 def kunci(teks):
     return " ".join(re.findall(r"[a-z0-9]+", str(teks).lower()))
 
 
-def catat(pertanyaan, sebab):
-    try:
-        if os.path.exists(GAGAL) and os.path.getsize(GAGAL) > MAKS_LOG:
+def pakai_sesi(sesi):
+    _milik.sesi = sesi
+
+
+def buang_lama():
+    """Mode umum: hapus catatan yang lebih tua dari SIMPAN_HARI. Catatan pribadi tidak disentuh."""
+    batas = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(time.time() - SIMPAN_HARI * 86400))
+    with _kunci_berkas:
+        try:
+            with open(GAGAL_UMUM, encoding="utf-8") as f:
+                baris = f.readlines()
+            tetap = []
+            for b in baris:
+                try:
+                    if json.loads(b)["waktu"] >= batas:
+                        tetap.append(b)
+                except (ValueError, KeyError, TypeError):
+                    continue
+            if len(tetap) != len(baris):
+                with open(GAGAL_UMUM, "w", encoding="utf-8") as f:
+                    f.writelines(tetap)
+        except OSError:
             return
-        with open(GAGAL, "a", encoding="utf-8") as f:
+
+
+def catat(pertanyaan, sebab):
+    berkas = GAGAL_UMUM if UMUM else GAGAL
+    if UMUM:
+        buang_lama()
+    try:
+        if os.path.exists(berkas) and os.path.getsize(berkas) > MAKS_LOG:
+            return
+        with _kunci_berkas, open(berkas, "a", encoding="utf-8") as f:
             f.write(json.dumps({"waktu": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
                                 "pertanyaan": pertanyaan, "sebab": sebab}, ensure_ascii=False) + "\n")
     except OSError as e:  # gagal mencatat tidak boleh menggagalkan jawaban
@@ -38,9 +77,12 @@ def catat(pertanyaan, sebab):
 def sebutan():
     try:
         with open(SEBUTAN, encoding="utf-8") as f:
-            return json.load(f)
+            isi = json.load(f)
     except (OSError, ValueError):
-        return {}
+        isi = {}
+    if UMUM:
+        isi.update(_per_sesi.get(getattr(_milik, "sesi", None), {}))
+    return isi
 
 
 def _tulis(isi):
@@ -51,6 +93,13 @@ def _tulis(isi):
 
 
 def ingat(dicari, calon):
+    if UMUM:
+        sesi = getattr(_milik, "sesi", None)
+        if sesi and kunci(dicari):
+            if sesi not in _per_sesi and len(_per_sesi) >= MAKS_SESI:
+                del _per_sesi[next(iter(_per_sesi))]
+            _per_sesi.setdefault(sesi, {})[kunci(dicari)] = {k: calon[k] for k in ("nama", "lat", "lon")}
+        return
     try:
         isi = sebutan()
         if kunci(dicari) and (kunci(dicari) in isi or len(isi) < MAKS_SEBUTAN):
@@ -61,6 +110,8 @@ def ingat(dicari, calon):
 
 
 def lupakan(dicari):
+    if UMUM:  # hanya milik tab itu sendiri
+        return _per_sesi.get(getattr(_milik, "sesi", None), {}).pop(kunci(dicari), None) is not None
     isi = sebutan()
     if isi.pop(kunci(dicari), None) is None:
         return False

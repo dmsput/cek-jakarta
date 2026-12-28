@@ -19,15 +19,16 @@ Dicatat 24 Desember 2026. Status: **sebagian kecil diterapkan** (prototipe lokal
 ## Aplikasi dan LLM
 - [x] Hanya ada endpoint bertugas tertentu (`/chat`, `/jangkauan`), bukan proxy yang meneruskan apa saja
 - [x] LLM hanya memanggil fungsi baca, tanpa SQL bebas
-- [x] Panjang pertanyaan dan jumlah permintaan per pengguna dibatasi
+- [x] Panjang pertanyaan dan jumlah permintaan dibatasi (per pengunjung hanya di mode umum)
 - [ ] Login dipasang kalau situs tidak untuk umum
 
 ## Data yang disimpan (fitur belajar)
 - [x] Container `app` hanya boleh menulis ke satu folder: `data/belajar`
 - [x] Yang dicatat hanya waktu, teks pertanyaan, dan sebab gagal; tanpa IP atau pengenal tab
 - [x] Sebutan baru hanya bisa dipilih dari calon yang ditawarkan aplikasi, bukan diisi bebas
-- [ ] Sebelum dibuka ke internet: periksa `data/belajar/sebutan.json`, dan putuskan apakah pengguna luar boleh mengubahnya (sekarang siapa pun yang memakai aplikasi bisa)
-- [ ] Sebelum dibuka ke internet: beri tahu pengguna bahwa pertanyaan gagal dicatat, dan tentukan kapan catatan dihapus
+- [x] Mode umum: pengunjung tidak bisa mengubah `sebutan.json`; pilihannya diingat per tab di memori saja
+- [x] Mode umum: halaman memberi tahu bahwa pertanyaan gagal dicatat; catatannya di `gagal_umum.jsonl` dan dihapus setelah 30 hari
+- [ ] Sebelum dibuka ke internet: periksa isi `data/belajar/sebutan.json` (tetap dipakai, hanya dibaca)
 
 ## Rahasia dan perawatan
 - [ ] API key dan password tidak ada di repo atau situs statis
@@ -36,7 +37,18 @@ Dicatat 24 Desember 2026. Status: **sebagian kecil diterapkan** (prototipe lokal
 - [ ] Sistem, Docker image dan Ollama diperbarui berkala
 - [ ] Konfigurasi dan data dicadangkan di luar server
 
-Diperiksa 24 Desember 2026 pada prototipe lokal (llama.cpp menggantikan Ollama): hanya `app` yang punya port, terikat ke 127.0.0.1; host asing, jalur di luar `web/`, dan isi bukan JSON ditolak; container LLM tidak punya akses internet. Batas jumlah pertanyaan berlaku untuk seluruh aplikasi, belum per pengguna.
+Diperiksa 24 Desember 2026 pada prototipe lokal (llama.cpp menggantikan Ollama): hanya `app` yang punya port, terikat ke 127.0.0.1; host asing, jalur di luar `web/`, dan isi bukan JSON ditolak; container LLM tidak punya akses internet.
+
+## Mode umum (dipakai orang lain)
+
+Dinyalakan dengan `UMUM=1` di berkas `.env`; tanpa itu perilakunya sama seperti sebelumnya. Diuji 28 Desember 2026 di PC ini.
+
+- [x] Batas per pengunjung per menit: 4 pertanyaan, 90 pencarian, 10 cek lokasi, 20 CCTV, 30 data kondisi kota; satu pengunjung hanya satu pertanyaan sekaligus. Batas seluruh aplikasi tetap ada.
+- [ ] Wajib di belakang reverse proxy atau tunnel yang menambahkan `X-Forwarded-For`. Tanpa itu alamat pengunjung bisa dipalsukan dan hanya batas seluruh aplikasi yang berlaku.
+- [x] Data Jakarta Satu tidak disajikan: genangan dan jalur sepeda dimatikan; cagar budaya dan wisata diganti OpenStreetMap + Wikipedia (`scripts/publik.py`); stasiun udara diganti model Open-Meteo dan sensor komunitas AirGradient.
+- [x] Hanya berkas yang terdaftar di `BERKAS_UMUM` (`app/server.py`) yang disajikan.
+- [ ] Di server publik, jangan jalankan `scripts/jakartasatu.py`.
+- [ ] Model menjawab satu pertanyaan sekaligus (CPU), jadi hanya cukup untuk sedikit pengunjung.
 
 ## Uji sebelum dipublikasikan
 - [ ] Dari jaringan lain (misalnya data seluler), alamat publik hanya menampilkan aplikasi

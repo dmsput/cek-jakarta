@@ -408,8 +408,16 @@
         p.tinggi && `tinggi ${p.tinggi} (diduga cm)`, p.durasi, p.penyebab !== "None" && p.penyebab)],
       genangan_berulang: (p) => [p.lokasi || "Genangan berulang", gabung(p.perulangan && `${p.perulangan} kali`, p.penyebab)],
       sepeda: (p) => ["Jalur sepeda", gabung(p.tipe, p.kecamatan, p.tahun)],
-      cagar_budaya: (p) => [p.nama || "Cagar budaya", gabung(p.golongan && `golongan ${p.golongan}`, p.alamat)],
-      wisata: (p) => [p.nama || "Destinasi wisata", gabung(p.jenis, p.lokasi)] };
+      cagar_budaya: (p) => [p.nama || "Cagar budaya", gabung(p.golongan && `golongan ${p.golongan}`, p.jenis, p.alamat)],
+      wisata: (p) => [p.nama || "Destinasi wisata", gabung(p.jenis, p.lokasi || p.alamat)] };
+    // Tautan hanya ke Wikipedia atau Wikidata; datanya berasal dari peta yang bisa disunting siapa saja.
+    const tautanAman = (u) => /^https:\/\/(id\.wikipedia\.org|www\.wikidata\.org)\//.test(u || "");
+    function tautan(u, induk) {
+      const a = unsur("a", u.includes("wikidata") ? "Wikidata" : "Wikipedia (CC BY-SA 4.0)", induk);
+      a.href = u;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
     const RUPA = {
       genangan: { jenis: "fill", warna: "#1971c2", gambar: { "fill-color": "#1971c2", "fill-opacity": 0.3 } },
       genangan_berulang: { jenis: "fill", warna: "#c92a2a",
@@ -433,7 +441,8 @@
         const fitur = (await res.json()).features;
         return fitur.map((f) => {
           const [judul, ket] = KARTU[nama](f.properties);
-          return { type: "Feature", properties: { n: f.properties.n, judul, ket: String(ket) },
+          return { type: "Feature", properties: { n: f.properties.n, judul, ket: String(ket),
+              ulas: f.properties.penjelasan || "", tautan: f.properties.tautan || "" },
             geometry: RUPA[nama].jenis === "circle" ? titikTengah(f.geometry) : f.geometry };
         });
       }).catch((e) => { delete simpananLapis[nama]; throw e; });
@@ -470,6 +479,8 @@
         const isi = unsur("div", null);
         unsur("strong", p.judul, isi);
         unsur("div", p.ket, isi);
+        if (p.ulas) unsur("div", p.ulas, isi, "kutipan");
+        if (tautanAman(p.tautan)) tautan(p.tautan, isi);
         tombolCek(isi, e.lngLat);
         bukaPopup(e.lngLat, isi);
       });
@@ -692,6 +703,23 @@
       lapisUkur("hujan", "Curah hujan (pos ukur)", "#1c7ed6", "pos", titikHujan),
       lapisUkur("udara", "Kualitas udara (stasiun)", "#2f9e44", "stasiun", titikUdara)
     ];
+
+    // Versi publik: sebagian data diganti atau dimatikan (lihat KEAMANAN.md).
+    let umum = false;
+    function modeUmum() {
+      umum = true;
+      for (let i = PILIHAN.length - 1; i >= 0; i--)
+        if (["genangan", "genangan_berulang", "sepeda"].includes(PILIHAN[i].id)) PILIHAN.splice(i, 1);
+      PILIHAN.find((x) => x.id === "cagar_budaya").label = "Bangunan bersejarah";
+      PILIHAN.find((x) => x.id === "udara").label = "Kualitas udara (sensor)";
+      const osm = "OpenStreetMap (ODbL); penjelasan dari Wikipedia bahasa Indonesia (CC BY-SA 4.0) atau Wikidata (CC0).";
+      ANALISIS.cagar_budaya = { sumber: osm, cara: "Tempat bertanda bersejarah di OpenStreetMap. Bukan daftar resmi cagar budaya." };
+      ANALISIS.destinasi_wisata = { sumber: osm, cara: "Atraksi, museum, galeri, dan tempat terkenal yang terpetakan di dalam batas wilayah." };
+      ANALISIS.kualitas_udara = {
+        sumber: "Model CAMS lewat Open-Meteo (CC BY 4.0). Sensor: Data provided by AirGradient (https://www.airgradient.com), data contributed by para penyumbangnya; licensed under CC-BY-SA 4.0.",
+        cara: "Angka kota dihitung model. Sensor di bawah 1 µg/m³ atau lebih tua dari 2 jam tidak dipakai; angkanya belum dikalibrasi." };
+      ANALISIS.curah_hujan.cara = "Akumulasi hujan hari ini per pos ukur; kategori menurut halaman curah hujan Posko Banjir.";
+    }
 
     function siapkanAlat() {
       const panel = unsur("div", null, null);
@@ -989,7 +1017,9 @@
     }
     function titikUdara(x) {
       return { ll: x.ll, nama: x.nama, warna: WARNA_ISPU[x.kategori], besar: true,
-      ket: `ISPU ${x.ispu} (${x.kategori.toLowerCase()}), ${x.polutan} · pukul ${x.jam}` };
+      ket: x.ispu === undefined
+        ? `PM2,5 ${angka(x.pm25)} µg/m³ (${x.kategori.toLowerCase()}) · pukul ${x.jam} · sensor ${x.penyumbang || "komunitas"} lewat AirGradient, CC BY-SA 4.0`
+        : `ISPU ${x.ispu} (${x.kategori.toLowerCase()}), ${x.polutan} · pukul ${x.jam}` };
     }
     const batasWilayah = (h, warna = "#495057") => h.peta?.garis?.length ? [ket(warna, "Batas wilayah", "garis")] : [];
     const titikAcuan = (h) => h.dekat ? [ket("#c92a2a", "Titik acuan", "pin")] : [];
@@ -1354,13 +1384,16 @@
 
       cagar_budaya(h, kotak, batas) {
         unsur("h2", h.judul, kotak);
-        unsur("div", `${angka(h.jumlah)} bangunan`, kotak, "angka");
+        unsur("div", `${angka(h.jumlah)} ${umum ? "lokasi" : "bangunan"}`, kotak, "angka");
         if (h.golongan.length) unsur("div", h.golongan.map(([a, b]) => `${a}: ${b}`).join(" · "), kotak);
         if (h.daftar.length) {
           const rinci = unsur("details", null, kotak);
-          unsur("summary", "Daftar bangunan", rinci);
+          unsur("summary", umum ? "Daftar nama" : "Daftar bangunan", rinci);
           const daftar = unsur("ul", null, rinci, "daftar");
-          h.daftar.forEach((x) => unsur("li", gabung(x.nama, x.alamat), daftar));
+          h.daftar.forEach((x) => {
+            const li = unsur("li", gabung(x.nama, x.alamat) + (tautanAman(x.tautan) ? " · " : ""), daftar);
+            if (tautanAman(x.tautan)) tautan(x.tautan, li);
+          });
         }
         gambarLapis(h.peta, batas);
       },
@@ -1373,7 +1406,10 @@
           const rinci = unsur("details", null, kotak);
           unsur("summary", "Daftar nama", rinci);
           const daftar = unsur("ul", null, rinci, "daftar");
-          h.daftar.forEach((x) => unsur("li", x.nama, daftar));
+          h.daftar.forEach((x) => {
+            const li = unsur("li", x.nama + (tautanAman(x.tautan) ? " · " : ""), daftar);
+            if (tautanAman(x.tautan)) tautan(x.tautan, li);
+          });
         }
         gambarLapis(h.peta, batas);
       },
@@ -1390,6 +1426,14 @@
         unsur("h2", h.judul, kotak);
         if (h.model) {
           tabel(kotak, ["Kota", "Kategori", "AQI"], h.wilayah.map((x) => [x.kota.replace("Jakarta ", ""), x.kategori, x.aqi]));
+          if (h.stasiun.length) {
+            const rinci = unsur("details", null, kotak);
+            unsur("summary", `Sensor komunitas (${h.stasiun.length})`, rinci);
+            tabel(unsur("div", null, rinci, "daftar"), ["Sensor", "PM2,5", "Kategori"],
+              h.stasiun.map((x) => [x.nama, angka(x.pm25), x.kategori]));
+            gambarTitik(h.stasiun.map(titikUdara), new maplibregl.LngLatBounds());
+            h.stasiun.forEach((x) => batas.extend(x.ll));
+          }
           unsur("small", h.catatan, kotak);
           return;
         }
@@ -1502,7 +1546,7 @@
           batal.onclick = async () => {
             batal.disabled = true;
             try {
-              await minta("api/lupakan", { sebutan: x.sebutan });
+              await minta("api/lupakan", { sebutan: x.sebutan, sesi });
               baris.textContent = `Sebutan “${x.sebutan}” sudah dilupakan. Tanyakan lagi.`;
             } catch (e) {
               batal.disabled = false;
@@ -1655,7 +1699,11 @@
 
     peta.on("load", async () => {
       try {
-        if (!(await fetch("api/status")).ok) return;
+        const status = await fetch("api/status");
+        if (!status.ok) return;
+        const { catatan, umum: publik } = await status.json();
+        if (catatan) document.querySelector("#kaki").textContent = "Jawaban bisa keliru; cek angka di kotak hasil. " + catatan;
+        if (publik) modeUmum();
         await siapkanPeta();
         siapkanAlat();
       } catch (e) {

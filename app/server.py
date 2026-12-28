@@ -39,6 +39,14 @@ HOST_BOLEH = set(os.environ.get("HOST_BOLEH", "localhost,127.0.0.1").split(","))
 MAKS_BADAN = 4096
 MAKS_PERTANYAAN = 500
 MAKS_PER_MENIT = 12
+# Mode umum (UMUM=1): batas per pengunjung per menit, di samping batas seluruh aplikasi.
+UMUM = belajar.UMUM
+BATAS_ORANG = {"chat": 4, "cari": 90, "cek": 10, "cctv": 20, "data": 30}
+BERKAS_UMUM = {".": "", "index.html": "index.html", "data/cctv.json": "data/cctv.json",
+               **{f"data/{n}.geojson": f"data/{n}.geojson" for n in ("halte", "hijau", "jangkauan", "kecamatan")},
+               **{f"data/{n}.geojson": f"data/publik/{n}.geojson" for n in ("cagar_budaya", "wisata")}}
+CATATAN_UMUM = (f"Pertanyaan yang gagal dijawab dicatat tanpa identitas dan dihapus setelah "
+                f"{belajar.SIMPAN_HARI} hari. Jangan menulis data pribadi.")
 ANTRE_DETIK = 90
 # Ingatan percakapan: hanya di memori, hilang kalau layanan dimatikan.
 MAKS_GILIRAN = 3
@@ -595,7 +603,9 @@ sedang_menjawab = threading.Lock()
 
 
 # Yang tidak memakai model punya batas sendiri, supaya tidak menunggu chat.
-waktu_cari, waktu_cek, waktu_cctv = deque(), deque(), deque()
+waktu_cari, waktu_cek, waktu_cctv, waktu_data = deque(), deque(), deque(), deque()
+waktu_orang = {}  # (jenis, pengunjung) -> deque
+sedang_dilayani = set()  # pengunjung yang chatnya masih dijawab (mode umum)
 
 
 def terlalu_sering(antrean=waktu_minta, maks=MAKS_PER_MENIT):
@@ -610,6 +620,28 @@ def terlalu_sering(antrean=waktu_minta, maks=MAKS_PER_MENIT):
 
 
 class Penangan(SimpleHTTPRequestHandler):
+    def pengunjung(self):
+        # Mode umum berjalan di belakang reverse proxy; alamat terakhir ditambahkan oleh proxy itu sendiri.
+        return self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0]
+
+    def penuh(self, jenis, antrean, maks):
+        """Batas per pengunjung dulu (mode umum), baru batas seluruh aplikasi."""
+        if UMUM:
+            if len(waktu_orang) > 5000:
+                waktu_orang.clear()
+            milik = waktu_orang.setdefault((jenis, self.pengunjung()), deque())
+            if terlalu_sering(milik, BATAS_ORANG[jenis]):
+                return True
+        return terlalu_sering(antrean, maks)
+
+    def translate_path(self, path):
+        berkas = super().translate_path(path)
+        if not UMUM:
+            return berkas
+        # Versi publik: hanya berkas dalam daftar ini yang disajikan (data Jakarta Satu tidak ikut).
+        nama = os.path.relpath(berkas, WEB).replace(os.sep, "/")
+        return os.path.join(WEB, *BERKAS_UMUM.get(nama, "tidak-ada").split("/"))
+
     def end_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-cache")
@@ -641,7 +673,11 @@ class Penangan(SimpleHTTPRequestHandler):
         if not self.host_sah():
             return
         if self.path == "/api/status":
-            return self.kirim(200, {"chat": True})
+            return self.kirim(200, {"chat": True} | ({"catatan": CATATAN_UMUM, "umum": True} if UMUM else {}))
+        # Data luar sudah disimpan sementara; batas ini hanya untuk mode umum.
+        if UMUM and self.path in ("/api/cuaca", "/api/hujan", "/api/udara", "/api/air") \
+                and self.penuh("data", waktu_data, 300):
+            return self.kirim(429, {"galat": "terlalu banyak permintaan, tunggu sebentar"})
         if self.path == "/api/cuaca":
             try:
                 peringatan = [x["judul"] for x in pantau.peringatan_jakarta()]
@@ -652,7 +688,7 @@ class Penangan(SimpleHTTPRequestHandler):
         if self.path == "/api/stasiun":
             return self.kirim(200, {"stasiun": muat_berkas(STASIUN)})
         if self.path.startswith("/api/cctv?id="):
-            if terlalu_sering(waktu_cctv, 60):
+            if self.penuh("cctv", waktu_cctv, 200 if UMUM else 60):
                 return self.kirim(429, {"galat": "terlalu banyak permintaan, tunggu sebentar"})
             alamat = cctv.siaran(self.path.partition("=")[2][:20])
             return self.kirim(200, {"stream": alamat}) if alamat else self.kirim(404, {"galat": "kamera tidak dikenal"})
@@ -700,19 +736,20 @@ class Penangan(SimpleHTTPRequestHandler):
                 dicari = str(badan["sebutan"])[:MAKS_PERTANYAAN]
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.kirim(400, {"galat": "isi tidak sah"})
+        belajar.pakai_sesi(sesi)
         if self.path == "/api/chat" and not 0 < len(pertanyaan) <= MAKS_PERTANYAAN:
             return self.kirim(400, {"galat": f"pertanyaan 1 sampai {MAKS_PERTANYAAN} karakter"})
         if self.path == "/api/cari":
-            if terlalu_sering(waktu_cari, 120):
+            if self.penuh("cari", waktu_cari, 600 if UMUM else 120):
                 return self.kirim(429, {"galat": "terlalu banyak pencarian, tunggu sebentar"})
             return self.kirim(200, {"hasil": saran(q[:80])})
         if self.path == "/api/kutipan":
             # Ditampilkan seketika selagi model menyusun jawabannya.
-            if terlalu_sering(waktu_cari, 120):
+            if self.penuh("cari", waktu_cari, 600 if UMUM else 120):
                 return self.kirim(429, {"galat": "terlalu banyak permintaan, tunggu sebentar"})
             return self.kirim(200, {"kutipan": cari(q, semua_harus_cocok=True) if tanya_umum(q) else []})
         if self.path == "/api/lokasi":
-            if terlalu_sering(waktu_cek, 30):
+            if self.penuh("cek", waktu_cek, 30):
                 return self.kirim(429, {"galat": "terlalu banyak permintaan, tunggu sebentar"})
             try:
                 isi = cek_lokasi(titik_peta=(lat, lon), judul=judul)
@@ -720,8 +757,24 @@ class Penangan(SimpleHTTPRequestHandler):
                 return self.kirim(502, {"galat": "lokasi belum bisa dicek, coba lagi"})
             return self.kirim(200, {"jawaban": isi.pop("teks", ""),
                                     "data": [{"fungsi": "cek_lokasi", "argumen": {}, "hasil": isi}]})
-        if terlalu_sering():
+        if self.penuh("chat", waktu_minta, MAKS_PER_MENIT):
             return self.kirim(429, {"galat": "terlalu banyak pertanyaan, tunggu sebentar"})
+        # Mode umum: satu pengunjung tidak bisa mengisi antrean sendirian.
+        siapa = self.pengunjung() if UMUM else None
+        if siapa:
+            with kunci_antre:
+                if siapa in sedang_dilayani:
+                    return self.kirim(429, {"galat": "pertanyaan Anda sebelumnya masih dijawab"})
+                sedang_dilayani.add(siapa)
+        try:
+            self.jawab_antre(sesi, pertanyaan if self.path == "/api/chat" else None,
+                             (id_tawaran, nomor) if self.path == "/api/pilih" else None,
+                             dicari if self.path == "/api/lupakan" else None)
+        finally:
+            sedang_dilayani.discard(siapa)
+
+    def jawab_antre(self, sesi, pertanyaan, pilihan, dicari):
+        """Yang memakai model atau mengubah ingatan dikerjakan bergiliran."""
         if not sedang_menjawab.acquire(timeout=ANTRE_DETIK):
             return self.kirim(429, {"galat": "masih menjawab pertanyaan lain, coba lagi"})
         try:
@@ -729,7 +782,7 @@ class Penangan(SimpleHTTPRequestHandler):
             if self.path == "/api/chat":
                 hasil = jawab(pertanyaan, sesi)
             elif self.path == "/api/pilih":
-                hasil = pilih(sesi, id_tawaran, nomor)
+                hasil = pilih(sesi, *pilihan)
                 if hasil is None:
                     return self.kirim(400, {"galat": "pilihan itu sudah tidak berlaku, tanyakan lagi"})
             else:
@@ -753,6 +806,14 @@ def panaskan():
             time.sleep(10)  # model masih dimuat
 
 
+def bersihkan_catatan():
+    while True:
+        belajar.buang_lama()
+        time.sleep(6 * 3600)
+
+
 if __name__ == "__main__":
     threading.Thread(target=panaskan, daemon=True).start()
+    if UMUM:
+        threading.Thread(target=bersihkan_catatan, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8000), partial(Penangan, directory=WEB)).serve_forever()

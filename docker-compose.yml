@@ -41,6 +41,8 @@ services:
     environment:
       # Nama host yang diterima. HOST_TAMBAHAN diisi di berkas .env (misalnya nama PC di Tailscale).
       HOST_BOLEH: "localhost,127.0.0.1,${HOST_TAMBAHAN:-}"
+      # UMUM=1 di .env: dipakai orang lain (batas per pengunjung, ingatan tidak bisa diubah, catatan dihapus).
+      UMUM: "${UMUM:-}"
     # Image Valhalla dipakai ulang hanya karena sudah berisi python3.
     image: ghcr.io/valhalla/valhalla@sha256:c7a184aeb58597a24dd9443f4df14b93dc67dcddb1efb12cc16b5a1af555f357
     entrypoint: ["python3", "-B", "/app/server.py"]

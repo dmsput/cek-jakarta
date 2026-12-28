@@ -83,6 +83,24 @@ Bagian di bawah ini hanya untuk membangun ulang datanya.
 
 Lewat Tailscale: `tailscale serve --bg 8000` di PC ini, lalu buka `https://<nama-pc>.<jaringan>.ts.net` dari perangkat yang masuk ke akun yang sama. Nama itu harus ada di berkas `.env` (`HOST_TAMBAHAN=...`). Mematikan akses luar: `tailscale serve --https=443 off`. PC harus menyala, tidak tidur, dan Cek Jakarta berjalan.
 
+## Versi publik (dipakai orang lain)
+
+Isi `.env` dengan `UMUM=1` dan `HOST_TAMBAHAN=<nama host publik>`, buat lapisan penggantinya, lalu nyalakan. Server harus ada di belakang reverse proxy atau tunnel; lihat [KEAMANAN.md](KEAMANAN.md).
+
+```powershell
+& "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\publik.py
+```
+
+| Bagian | Versi pribadi | Versi publik |
+|---|---|---|
+| Riwayat genangan, jalur sepeda | Jakarta Satu | dimatikan |
+| Cagar budaya | Jakarta Satu | bangunan dan tugu bersejarah dari OpenStreetMap, penjelasan dari Wikipedia atau Wikidata |
+| Destinasi wisata | Jakarta Satu | OpenStreetMap, penjelasan dari Wikipedia atau Wikidata |
+| Kualitas udara | stasiun DLH | model [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) (CC BY 4.0, nonkomersial) dan sensor komunitas [AirGradient](https://www.airgradient.com) ([CC BY-SA 4.0](https://www.airgradient.com/documentation/kb/kb-diy-data-ownership-and-sharing/)), belum dikalibrasi |
+| Pertanyaan | batas untuk seluruh aplikasi | ditambah batas per pengunjung; pilihan nama tidak disimpan; catatan gagal dihapus setelah 30 hari |
+
+Lapisan pengganti lebih sedikit isinya (28 Desember 2026: 73 tempat bersejarah dan 203 destinasi) dan bukan daftar resmi.
+
 ## Menjalankan tahap 1
 
 Dari folder `E:\webgis-indonesia`. Simpan GTFS Transjakarta sebagai `data/gtfs/transjakarta_gtfs.zip`, lalu:
