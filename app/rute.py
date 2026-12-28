@@ -24,8 +24,21 @@ BELOK = 1.3           # perkiraan jalan sebenarnya dibanding garis lurus
 # Layanan premium atau antarkota jarang jadi pilihan pertama.
 BEBAN = {"Royaltrans": 20, "Transjabodetabek": 5}
 TIDAK_DIPAKAI = {"Bus Wisata"}
+# Jadwal GTFS menganggap semua bus sekitar 12 km/jam, terlalu lambat. Tiap ruas antar halte, sekian menit
+# pertama waktu jadwal dikali DALAM_KOTA dan sisanya dikali LANCAR. Angka dari
+# github.com/darren7753/Jakarta-Public-Transport (MIT, (c) Mathew Darren Kusuma); lihat README.
+PANJANG, DALAM_KOTA, LANCAR = 6, 0.68, 0.33
 
 _isi = {}
+
+
+def waktu_nyata(menit):
+    """Menit kumulatif per halte menurut jadwal -> perkiraan menit yang benar-benar ditempuh."""
+    hasil = [menit[0]]
+    for a, b in zip(menit, menit[1:]):
+        x = b - a
+        hasil.append(hasil[-1] + min(x, PANJANG) * DALAM_KOTA + max(x - PANJANG, 0) * LANCAR)
+    return hasil
 
 
 def data():
@@ -34,6 +47,8 @@ def data():
     with open(POLA, encoding="utf-8") as f:
         isi = json.load(f)
     halte = isi["halte"]
+    for pola in isi["pola"]:
+        pola["menit"] = waktu_nyata(pola["menit"])
     lewat = defaultdict(list)
     for p, pola in enumerate(isi["pola"]):
         for i, h in enumerate(pola["halte"]):
@@ -258,7 +273,7 @@ def cari_rute(asal="", tujuan=""):
         kepala = f"Pilihan {n}" if len(pilihan) > 1 else "Rute"
         bagian.append(f"\n{kepala} (±{p['perkiraan_menit']} menit, {p['kali_naik']} kali naik):")
         bagian += [f"{i}. {s}" for i, s in enumerate(p["langkah"], 1)]
-    catatan = (f"Perkiraan dari jadwal GTFS, menganggap menunggu {TUNGGU} menit tiap naik; "
+    catatan = (f"Waktu di bus dari jadwal GTFS yang dikoreksi, menganggap menunggu {TUNGGU} menit tiap naik; "
                "jam operasi, kemacetan, dan gangguan layanan tidak dihitung.")
     return {"asal": nama_a, "tujuan": nama_b, "pilihan": pilihan, "catatan": catatan,
             "teks": "\n".join(bagian), "peta": peta}

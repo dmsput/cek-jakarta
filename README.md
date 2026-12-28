@@ -55,7 +55,7 @@ Bagian ini perlu internet, kecuali riwayat genangan.
 
 ### Batasnya
 
-Posisi bus dan kemacetan belum ada. Rute dihitung dari jadwal, bukan keadaan jalan saat itu. Model bahasanya berjalan di PC sendiri tanpa GPU, jadi sebagian jawaban perlu puluhan detik, dan bisa keliru: angka di kotak hasil yang jadi pegangan.
+Posisi bus dan kemacetan belum ada. Rute dihitung dari jadwal (waktu di busnya dikoreksi), bukan keadaan jalan saat itu. Model bahasanya berjalan di PC sendiri tanpa GPU, jadi sebagian jawaban perlu puluhan detik, dan bisa keliru: angka di kotak hasil yang jadi pegangan.
 
 *Peta dasar © OpenMapTiles, data © OpenStreetMap, disajikan OpenFreeMap. Sumber data lainnya ada di [Sumber data](#sumber-data).*
 
@@ -177,7 +177,15 @@ Untuk pertanyaan rute ("dari A ke B naik apa"), buat juga pola rute dari GTFS:
 & "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\pola.py
 ```
 
-Pencari rute (`app/rute.py`) memakai waktu di bus dari GTFS, menganggap menunggu 8 menit tiap naik, dan paling banyak tiga kali naik. Kemacetan dan jam operasi tidak dihitung dalam pencarian rute. `app/info.py` menjawab isi rute (halte dan jam operasi), rute di satu halte, dan tarif dari GTFS yang sama.
+Pencari rute (`app/rute.py`) memakai waktu di bus dari GTFS yang dikoreksi (di bawah), menganggap menunggu 8 menit tiap naik, dan paling banyak tiga kali naik. Kemacetan dan jam operasi tidak dihitung dalam pencarian rute. `app/info.py` menjawab isi rute (halte dan jam operasi), rute di satu halte, dan tarif dari GTFS yang sama.
+
+**Koreksi waktu di bus.** Jadwal GTFS menganggap bus melaju sekitar 12 km/jam, sehingga perkiraannya terlalu lama. Untuk tiap ruas antar halte, 6 menit pertama waktu jadwal dikali 0,68 dan sisanya dikali 0,33. Angkanya dari [Jakarta-Public-Transport](https://github.com/darren7753/Jakarta-Public-Transport) karya Mathew Darren Kusuma (lisensi MIT).
+
+Diperiksa dengan posisi bus sungguhan selama 20 menit pada 28 Desember 2026 malam di sekitar Sudirman–Thamrin: perkiraan jam tiba rata-rata meleset 1,5 menit, dibanding sekitar 2,9 menit kalau jadwal dipakai apa adanya. Jam sibuk pagi belum diperiksa. Untuk menguji dengan rekaman GPS perjalanan sendiri:
+
+```powershell
+& "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\uji_eta.py data\rekaman\perjalanan.gpx --rute 1
+```
 
 Untuk "halte sekitar Cipinang apa saja", buat daftar halte per kelurahan dan kecamatan (butuh geopandas dan pyogrio):
 
