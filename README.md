@@ -227,7 +227,7 @@ Untuk "halte sekitar Cipinang apa saja", buat daftar halte per kelurahan dan kec
 & "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\wilayah.py
 ```
 
-Untuk stasiun MRT/LRT/KRL dan ruang hijau (dari OpenStreetMap, tanpa unduhan tambahan):
+Untuk stasiun MRT/LRT/KRL, ruang hijau, dan lampu lalu lintas (dari OpenStreetMap, tanpa unduhan tambahan):
 
 ```powershell
 & "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\rel.py
@@ -235,6 +235,7 @@ Untuk stasiun MRT/LRT/KRL dan ruang hijau (dari OpenStreetMap, tanpa unduhan tam
 
 ```powershell
 & "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\hijau.py
+& "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\lampu.py
 ```
 
 Daftar CCTV dibuat sekali dari repo jakarta-traffic-webgis dengan `python scripts\cctv.py`; `python scripts\cek_cctv.py` mengecek kamera yang siarannya masih menjawab. Jawaban layanan warga diambil persis dari berkas di `catatan/`.

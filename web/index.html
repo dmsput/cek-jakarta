@@ -380,7 +380,7 @@
 
       // Klik peta kosong: tawarkan "Cek lokasi ini".
       peta.on("click", (e) => {
-        const lapisan = ["halte", "titik", "kecamatan", "lp-halte", "lp-stasiun", "lp-air", "lp-hujan", "lp-udara", "cctv", "cctv-kelompok",
+        const lapisan = ["halte", "titik", "kecamatan", "lp-halte", "lp-stasiun", "lp-lampu", "lp-air", "lp-hujan", "lp-udara", "cctv", "cctv-kelompok",
           "lp-genangan", "lp-genangan_berulang", "lp-sepeda", "lp-cagar_budaya", "lp-wisata", "h-bidang", "h-garis", "h-titik"]
           .filter((id) => peta.getLayer(id) && peta.getLayoutProperty(id, "visibility") !== "none");
         if (lapisan.length && peta.queryRenderedFeatures(e.point, { layers: lapisan }).length) return;
@@ -696,6 +696,12 @@
         sumberData("lp-stasiun", titikGeo(stasiun.map((s) => ({ ll: [s.lon, s.lat], nama: "Stasiun " + s.nama, ket: s.jenis }))));
         pasang("lp-stasiun", "circle", "lp-stasiun", bulat("#6741d9"));
       } },
+      { id: "lampu", label: "Lampu lalu lintas (OSM, belum lengkap)", warna: "#e8590c", muat: async () => {
+        const res = await fetch("data/lampu.geojson");
+        if (!res.ok) throw new Error("data belum dibuat (jalankan scripts/lampu.py)");
+        sumberData("lp-lampu", await res.json());
+        pasang("lp-lampu", "circle", "lp-lampu", bulat("#e8590c"));
+      } },
       { id: "hijau", label: "Ruang hijau terpetakan", warna: "#2b8a3e", muat: async () => {
         if (!peta.getSource("hijau")) peta.addSource("hijau", { type: "geojson", data: "data/hijau.geojson" });
         pasang("lp-hijau", "fill", "hijau", { "fill-color": "#2b8a3e", "fill-opacity": 0.55 });
@@ -759,7 +765,7 @@
       }
       peta.addControl(alatPeta("◎", "Lokasi saya", lokasiSaya));
       peta.addControl(alatPeta("▤", "Lapisan", () => { panel.hidden = !panel.hidden; }, panel));
-      for (const id of ["lp-halte", "lp-stasiun", "lp-air", "lp-hujan", "lp-udara"]) {
+      for (const id of ["lp-halte", "lp-stasiun", "lp-lampu", "lp-air", "lp-hujan", "lp-udara"]) {
         peta.on("click", id, (e) => {
           const p = e.features[0].properties;
           const [lng, lat] = e.features[0].geometry.coordinates;
@@ -767,6 +773,10 @@
           unsur("strong", p.nama, isi);
           unsur("div", id === "lp-halte" ? "Rute: " + p.rute : p.ket, isi);
           if (id === "lp-halte") tombolKamera(isi, [lng, lat], p.nama);
+          if (id === "lp-lampu") {
+            unsur("small", "Sumber: OpenStreetMap. Tanpa warna atau hitung mundur.", unsur("div", null, isi));
+            tombolKamera(isi, [lng, lat]);
+          }
           tombolCek(isi, { lng, lat }, p.nama);
           bukaPopup([lng, lat], isi);
         });
@@ -892,7 +902,7 @@
       return g.getImageData(0, 0, 56, 56);
     }
 
-    // Kamera jalan terdekat dari satu halte. Hanya JakCCTV: kamera tol bukan di jalan bus kota, dan
+    // Kamera jalan terdekat dari satu halte atau simpang (tanpa nama halte). Hanya JakCCTV: kamera tol bukan di jalan bus kota, dan
     // posisinya bisa meleset sampai kilometeran.
     let kameraJalan = [];
     const JARAK_KAMERA = 500;   // meter
@@ -909,7 +919,8 @@
       b.type = "button";
       b.onclick = () => {
         const kartu = isiKamera(dekat.k);
-        unsur("small", `Kamera jalan, bukan kamera di dalam halte. ±${jauh} m dari halte ${halte}.`, kartu.isi);
+        unsur("small", halte ? `Kamera jalan, bukan kamera di dalam halte. ±${jauh} m dari halte ${halte}.`
+          : `±${jauh} m dari titik lampu. Belum tentu memperlihatkan lampunya.`, kartu.isi);
         bukaPopup([lon, lat], kartu.isi, { maxWidth: "310px", className: "kartu-kamera" });
         popup.on("close", stopSiaran);
         kartu.putar();

@@ -43,7 +43,7 @@ MAKS_PER_MENIT = 12
 UMUM = belajar.UMUM
 BATAS_ORANG = {"chat": 4, "cari": 90, "cek": 10, "cctv": 20, "data": 30}
 BERKAS_UMUM = {".": "", "index.html": "index.html", "data/cctv.json": "data/cctv.json",
-               **{f"data/{n}.geojson": f"data/{n}.geojson" for n in ("halte", "hijau", "jangkauan", "kecamatan")},
+               **{f"data/{n}.geojson": f"data/{n}.geojson" for n in ("halte", "hijau", "jangkauan", "kecamatan", "lampu")},
                **{f"data/{n}.geojson": f"data/publik/{n}.geojson" for n in ("cagar_budaya", "wisata")}}
 CATATAN_UMUM = (f"Pertanyaan yang gagal dijawab dicatat tanpa identitas dan dihapus setelah "
                 f"{belajar.SIMPAN_HARI} hari. Jangan menulis data pribadi.")
