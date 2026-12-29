@@ -55,11 +55,45 @@ Bagian ini perlu internet, kecuali riwayat genangan.
 
 ### Batasnya
 
-Posisi bus dan kemacetan belum ada. Rute dihitung dari jadwal (waktu di busnya dikoreksi), bukan keadaan jalan saat itu. Model bahasanya berjalan di PC sendiri tanpa GPU, jadi sebagian jawaban perlu puluhan detik, dan bisa keliru: angka di kotak hasil yang jadi pegangan.
+Kemacetan belum ada, dan posisi bus belum ada di repo ini (lihat [uji terbaru](#uji-terbaru-koridor-dan-posisi-bus)). Rute dihitung dari jadwal (waktu di busnya dikoreksi), bukan keadaan jalan saat itu. Model bahasanya berjalan di PC sendiri tanpa GPU, jadi sebagian jawaban perlu puluhan detik, dan bisa keliru: angka di kotak hasil yang jadi pegangan.
 
 *Peta dasar © OpenMapTiles, data © OpenStreetMap, disajikan OpenFreeMap. Sumber data lainnya ada di [Sumber data](#sumber-data).*
 
 Mau ikut mengembangkan? Baca [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Uji terbaru: koridor dan posisi bus
+
+Diuji 29 Desember 2026 di PC pengembang. **Bagian ini belum ada di repo:** posisi busnya berasal dari sumber yang tidak resmi, jadi kode dan sumbernya tidak diterbitkan, dan menjalankan repo ini tidak menampilkan bus.
+
+### Pilih koridor
+
+![Garis semua koridor BRT menempel di jalan pada peta Jakarta, dengan nomor koridor di tiap garis](docs/uji-koridor.png)
+
+Tombol bus memberi pilihan **BRT** atau **Bus lainnya**. Garis koridornya muncul; bus baru dimuat sesudah satu garis diklik.
+
+### Bus di satu koridor
+
+![Koridor 1 dengan 33 bus di sepanjang jalurnya, dan daftar halte berikut perkiraan menit untuk satu bus](docs/uji-bus.png)
+
+Klik satu bus untuk melihat halte yang akan dilewatinya beserta perkiraan menit. Bus di luar jalur, atau yang diam lebih dari 5 menit, digambar abu-abu dan tidak ikut dihitung.
+
+### Bertanya lewat chat
+
+![Jawaban chat untuk "kapan bus 1 sampai di halte Tosari": jumlah bus per arah dan perkiraan menit tiba](docs/uji-chat.png)
+
+Contoh: "kapan bus 1 sampai di halte Tosari?", "tampilkan bus 6A", "masih lama bus JAK.17?"
+
+### Hasil uji
+
+| Yang diuji | Hasil |
+|---|---|
+| Garis rute ditempelkan ke jalan OpenStreetMap | 691 trayek, 99,8% panjangnya menempel |
+| Bus yang ikut tertangkap saat satu koridor dibuka, dibanding satu potret seluruh wilayah | BRT 368 dari 373 (99%); lainnya 2.649 dari 2.682 (99%) |
+| Rute yang sedang ada busnya pada potret itu | BRT 30 dari 31; lainnya 176 dari 210 |
+| Pemisahan bus parkir, koridor 9 sesudah dipantau 6 menit | 25 di jalur, 4 di luar jalur atau parkir |
+| Lama jawaban chat tentang bus | sekitar 10 sampai 32 detik |
+
+Belum diperiksa: menit tiba pada tampilan ini belum dicocokkan di lapangan, jam sibuk belum diuji, dan tampilan HP baru lewat simulasi. Bus yang tidak mengirim posisi tidak terlihat.
 
 ## Tahapan
 
@@ -72,16 +106,6 @@ Mau ikut mengembangkan? Baca [CONTRIBUTING.md](CONTRIBUTING.md).
 | 5 | Pindah ke server yang online | belum |
 
 Pemasangan WSL dan Docker: lihat [PASANG.md](PASANG.md).
-
-## Menyalakan dan mematikan
-
-Klik dua kali **`Nyalakan Cek Jakarta.bat`**. Jendelanya dibiarkan terbuka (boleh dikecilkan); peta terbuka sendiri, dan chat siap setelah muncul "model siap" (3–4 menit). Untuk berhenti, klik dua kali **`Matikan Cek Jakarta.bat`**: kontainer dihentikan dan Ubuntu ditutup, termasuk program lain yang sedang jalan di Ubuntu itu.
-
-Bagian di bawah ini hanya untuk membangun ulang datanya.
-
-## Membuka dari luar (hanya perangkat sendiri)
-
-Lewat Tailscale: `tailscale serve --bg 8000` di PC ini, lalu buka `https://<nama-pc>.<jaringan>.ts.net` dari perangkat yang masuk ke akun yang sama. Nama itu harus ada di berkas `.env` (`HOST_TAMBAHAN=...`). Mematikan akses luar: `tailscale serve --https=443 off`. PC harus menyala, tidak tidur, dan Cek Jakarta berjalan.
 
 ## Versi publik (dipakai orang lain)
 
