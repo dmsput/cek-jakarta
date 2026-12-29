@@ -118,7 +118,13 @@
     #lapisan label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
     #lapisan .warna { border-radius: 50%; margin: 0; }
     @media (max-width: 900px) { #hasil { max-height: 34%; } #riwayat { max-height: 24vh; } }
-    @media (max-width: 600px) { #kanan { flex-direction: row; align-items: flex-start; } #cari { top: 56px; width: calc(100% - 70px); } }
+    @media (max-width: 600px) {
+      /* Cuaca dan CCTV sebaris; kalau salah satu dibuka dan tidak muat, turun ke baris berikutnya, di atas pencarian. */
+      #kanan { left: 12px; flex-flow: row wrap; justify-content: flex-end; align-items: flex-start; pointer-events: none; }
+      #kanan > * { pointer-events: auto; }
+      #kanan:has([open]) { z-index: 4; }
+      #cari { top: 56px; width: calc(100% - 70px); }
+    }
     /* HP: hasil dan chat menumpuk sebagai panel bawah, jadi tidak saling menimpa dan peta tetap terlihat di atas. */
     @media (max-width: 600px) {
       #bawah {

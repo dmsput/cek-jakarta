@@ -95,6 +95,14 @@ Contoh: "kapan bus 1 sampai di halte Tosari?", "tampilkan bus 6A", "masih lama b
 
 Belum diperiksa: menit tiba pada tampilan ini belum dicocokkan di lapangan, jam sibuk belum diuji, dan tampilan HP baru lewat simulasi. Bus yang tidak mengirim posisi tidak terlihat.
 
+### Di layar HP Android
+
+![Empat layar ukuran HP: peta dengan chat, bus di Koridor 1, daftar halte dengan perkiraan menit, dan jawaban chat](docs/uji-hp.png)
+
+Gambar ini dari **simulasi layar HP** (393×852, layar sentuh) di browser, belum dari HP asli. Aplikasi Android yang dipakai pribadi hanya membungkus halaman web ini dan tidak ada di repo.
+
+Yang lolos di simulasi: peta terbuka, menyentuh garis koridor, menyentuh satu bus, bertanya lewat chat, tombol lokasi saya, dan memutar video CCTV. Satu masalah ditemukan dan sudah diperbaiki: saat panel CCTV dibuka, kotak cuaca terdorong keluar layar dan kotak pencarian menutupi pilihan ruas.
+
 ## Tahapan
 
 | Tahap | Isi | Status |
