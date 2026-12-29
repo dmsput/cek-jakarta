@@ -177,7 +177,9 @@ Untuk pertanyaan rute ("dari A ke B naik apa"), buat juga pola rute dari GTFS:
 & "$env:LOCALAPPDATA\Python\bin\python3.exe" scripts\pola.py
 ```
 
-Pencari rute (`app/rute.py`) memakai waktu di bus dari GTFS yang dikoreksi (di bawah), menganggap menunggu 8 menit tiap naik, dan paling banyak tiga kali naik. Kemacetan dan jam operasi tidak dihitung dalam pencarian rute. `app/info.py` menjawab isi rute (halte dan jam operasi), rute di satu halte, dan tarif dari GTFS yang sama.
+Pencari rute (`app/rute.py`) memakai waktu di bus dari GTFS yang dikoreksi (di bawah), mengira waktu tunggu dari jarak antarbus (di bawah), dan paling banyak tiga kali naik. Kemacetan tidak dihitung dalam pencarian rute. `app/info.py` menjawab isi rute (halte dan jam operasi), rute di satu halte, dan tarif dari GTFS yang sama.
+
+**Waktu tunggu.** Dikira setengah jarak antarbus menurut jadwal pada jam saat itu, dihitung dari semua rute sejenis yang sama-sama sampai ke halte tujuan, paling lama 20 menit. Di BRT boleh turun sampai 3 menit; di luar BRT tidak pernah di bawah 8 menit, karena rekaman posisi bus pada 28 Desember 2026 malam menunjukkan busnya jauh lebih jarang daripada jadwal. Variasi satu rute (misalnya yang berhenti di tengah jalan) tidak dijumlahkan, cukup yang tersering.
 
 **Koreksi waktu di bus.** Jadwal GTFS menganggap bus melaju sekitar 12 km/jam, sehingga perkiraannya terlalu lama. Untuk tiap ruas antar halte, 6 menit pertama waktu jadwal dikali 0,68 dan sisanya dikali 0,33. Angkanya dari [Jakarta-Public-Transport](https://github.com/darren7753/Jakarta-Public-Transport) karya Mathew Darren Kusuma (lisensi MIT).
 

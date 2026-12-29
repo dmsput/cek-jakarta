@@ -1,11 +1,12 @@
 """Cari rute Transjakarta antar dua tempat, paling banyak tiga kali naik bus.
 
-Waktu di bus diambil dari GTFS. Waktu tunggu adalah asumsi, kemacetan tidak dihitung.
+Waktu di bus diambil dari GTFS, waktu tunggu dikira dari jarak antarbus di GTFS. Kemacetan tidak dihitung.
 """
 
 import json
 import math
 import os
+from bisect import insort
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -14,7 +15,11 @@ from terdekat import UMUM, cari_tempat, kata, meter
 
 POLA = os.environ.get("POLA_JSON", "/hasil/pola.json")
 
-TUNGGU = 8            # asumsi menit menunggu setiap kali naik
+# Menunggu dikira setengah jarak antarbus. Untuk BRT urutan sering-jarangnya di jadwal cocok dengan rekaman
+# posisi bus; untuk layanan lain tidak, jadi di luar BRT waktu tunggu tidak pernah dianggap di bawah 8 menit.
+TUNGGU_MIN = {"BRT": 3}
+TUNGGU_MIN_LAIN = 8
+TUNGGU_MAKS = 20      # juga dipakai kalau menurut jadwal rutenya sedang tidak jalan
 MAKS_NAIK = 3
 MAKS_JALAN = 900      # meter jalan kaki dari tempat ke halte
 MAKS_JALAN_BRT = 1300 # untuk BRT orang lazim berjalan sedikit lebih jauh
@@ -50,9 +55,12 @@ def data():
     for pola in isi["pola"]:
         pola["menit"] = waktu_nyata(pola["menit"])
     lewat = defaultdict(list)
+    posisi = []  # per pola: halte -> urutan ke berapa
     for p, pola in enumerate(isi["pola"]):
+        posisi.append(defaultdict(list))
         for i, h in enumerate(pola["halte"]):
             lewat[h].append((p, i))
+            posisi[p][h].append(i)
     petak = defaultdict(list)
     for h, (lat, lon, *_) in halte.items():
         petak[(int(lat / 0.003), int(lon / 0.003))].append(h)
@@ -71,7 +79,7 @@ def data():
                 d = meter((lat, lon), halte[x][:2])
                 if d <= MAKS_PINDAH or (ortu and halte[x][3] == ortu):
                     dekat[h].append((x, d))
-    _isi.update(halte=halte, pola=isi["pola"], lewat=lewat, dekat=dekat)
+    _isi.update(halte=halte, pola=isi["pola"], lewat=lewat, posisi=posisi, dekat=dekat)
     return _isi
 
 
@@ -131,6 +139,36 @@ def berlaku_hari_ini(pola, hari_ini):
     return any(mulai <= tanggal <= akhir and hari[hari_ini.weekday()] for mulai, akhir, hari in pola["hari"])
 
 
+def antarbus(pola, saat):
+    """Menit antar bus pola ini pada jam tersebut menurut jadwal; tak hingga kalau tidak sedang jalan."""
+    tanggal, hari = saat.strftime("%Y%m%d"), saat.weekday()
+    detik = saat.hour * 3600 + saat.minute * 60 + saat.second
+    return min((jarak / 60 for (mulai, akhir, pakai), a, b, jarak in pola["jam"]
+                if mulai <= tanggal <= akhir and pakai[hari] and a <= detik <= b), default=math.inf)
+
+
+def tunggu(p, i, k, sela):
+    """Menit menunggu di halte ke-i pola p untuk turun di halte ke-k. sela = antarbus() tiap pola.
+
+    Semua rute sejenis yang juga membawa ke sana ikut dihitung. Variasi satu rute tidak dijumlahkan,
+    cukup yang tersering: kalau dijumlahkan, bus yang terlihat di rekaman jauh lebih sedikit.
+    """
+    d = data()
+    pola = d["pola"][p]
+    dari, ke = pola["halte"][i], pola["halte"][k]
+    batas = (pola["menit"][k] - pola["menit"][i]) * 1.3 + 3  # yang jalannya memutar tidak dihitung
+    per_rute = {}
+    for q, a in d["lewat"][dari]:
+        lain = d["pola"][q]
+        if lain["jenis"] != pola["jenis"]:
+            continue
+        if any(b > a and lain["menit"][b] - lain["menit"][a] <= batas for b in d["posisi"][q].get(ke, ())):
+            per_rute[lain["rute"]] = min(sela[q], per_rute.get(lain["rute"], math.inf))
+    laju = sum(1 / x for x in per_rute.values())
+    menit = 0.5 / laju if laju else TUNGGU_MAKS
+    return min(TUNGGU_MAKS, max(TUNGGU_MIN.get(pola["jenis"], TUNGGU_MIN_LAIN), menit))
+
+
 def telusuri(asal, tujuan, hari_ini):
     """Cara RAPTOR: tiap putaran menambah satu kali naik. Label = (menit, langkah, label sebelumnya)."""
     d = data()
@@ -138,6 +176,8 @@ def telusuri(asal, tujuan, hari_ini):
     akhir = halte_sekitar(tujuan)
     ditandai = set(label)
     hasil = []
+    sela = [antarbus(pola, hari_ini) for pola in d["pola"]]
+    sudah = {}  # (pola, naik, turun) -> menit menunggu
     for _ in range(MAKS_NAIK):
         baru = dict(label)
         naik_di = {}  # pola -> posisi paling awal yang bisa dinaiki
@@ -149,19 +189,29 @@ def telusuri(asal, tujuan, hari_ini):
             pola = d["pola"][p]
             if pola["jenis"] in TIDAK_DIPAKAI or not berlaku_hari_ini(pola, hari_ini):
                 continue
-            beban = TUNGGU + BEBAN.get(pola["jenis"], 0)
-            naik = None  # (menit saat naik dikurangi menit pola, posisi)
+            beban = BEBAN.get(pola["jenis"], 0)
+            tercepat = beban + TUNGGU_MIN.get(pola["jenis"], TUNGGU_MIN_LAIN)
+            selisih = TUNGGU_MAKS - TUNGGU_MIN.get(pola["jenis"], TUNGGU_MIN_LAIN)
+            menit = pola["menit"]
+            calon = []  # (menit saat sampai di halte naik dikurangi menit pola, posisi), terkecil dulu
             for i in range(mulai, len(pola["halte"])):
                 h = pola["halte"][i]
-                if naik:
-                    tiba = naik[0] + pola["menit"][i]
-                    if tiba < baru.get(h, (math.inf,))[0] - 0.01:
-                        baru[h] = (tiba, ("naik", p, naik[1], i), label[pola["halte"][naik[1]]])
+                batas = baru.get(h, (math.inf,))[0] - 0.01
+                for dasar, a in calon:
+                    if dasar + tercepat + menit[i] >= batas:
+                        break
+                    if (p, a, i) not in sudah:
+                        sudah[p, a, i] = tunggu(p, a, i, sela)
+                    tiba = dasar + beban + sudah[p, a, i] + menit[i]
+                    if tiba < batas:
+                        baru[h] = (tiba, ("naik", p, a, i, sudah[p, a, i]), label[pola["halte"][a]])
                         diperbarui.add(h)
+                        batas = tiba - 0.01
                 if h in label:
-                    dasar = label[h][0] + beban - pola["menit"][i]
-                    if not naik or dasar < naik[0]:
-                        naik = (dasar, i)
+                    insort(calon, (label[h][0] - menit[i], i))
+                    # yang tertinggal lebih dari selisih waktu tunggu tidak mungkin menang lagi
+                    while calon[-1][0] > calon[0][0] + selisih:
+                        calon.pop()
         for h in list(diperbarui):
             for x, j in d["dekat"][h]:
                 tiba = baru[h][0] + menit_jalan(j * BELOK) + 1
@@ -172,7 +222,7 @@ def telusuri(asal, tujuan, hari_ini):
         selesai = [(label[h][0] + menit_jalan(j), h) for h, j in akhir if h in label and label[h][1]]
         if selesai:
             total, h = min(selesai)
-            if not hasil or total < hasil[-1][0] - 4:  # tambah pindah hanya kalau jelas lebih cepat
+            if not hasil or total < hasil[-1][0] - 8:  # tambah pindah hanya kalau jelas lebih cepat
                 hasil.append((total, h, label[h]))
     return hasil
 
@@ -206,7 +256,7 @@ def susun(label, asal, tujuan, hari_ini):
             if nama(dari) != nama(ke):
                 langkah.append(f"Pindah jalan kaki ±{round(j / 10) * 10} m ke halte {nama(ke)}.")
             continue
-        _, p, i, k = leg
+        _, p, i, k, menunggu = leg
         pola = d["pola"][p]
         dari, ke = pola["halte"][i], pola["halte"][k]
         if not naik_ke:
@@ -226,7 +276,7 @@ def susun(label, asal, tujuan, hari_ini):
         lama = max(1, round(pola["menit"][k] - pola["menit"][i]))
         langkah.append(
             f"Naik {pola['rute']}{atau} [{pola['jenis']}] arah {nama(pola['halte'][-1])}, "
-            f"turun di {nama(ke)} ({k - i} halte, ±{lama} menit).")
+            f"turun di {nama(ke)} ({k - i} halte, ±{lama} menit di bus, tunggu ±{round(menunggu)} menit).")
         garis.append(pola["garis"][pola["indeks"][i]:pola["indeks"][k] + 1])
         titik += [[letak(dari)[1], letak(dari)[0]], [letak(ke)[1], letak(ke)[0]]]
         terakhir = ke
@@ -273,7 +323,7 @@ def cari_rute(asal="", tujuan=""):
         kepala = f"Pilihan {n}" if len(pilihan) > 1 else "Rute"
         bagian.append(f"\n{kepala} (±{p['perkiraan_menit']} menit, {p['kali_naik']} kali naik):")
         bagian += [f"{i}. {s}" for i, s in enumerate(p["langkah"], 1)]
-    catatan = (f"Waktu di bus dari jadwal GTFS yang dikoreksi, menganggap menunggu {TUNGGU} menit tiap naik; "
-               "jam operasi, kemacetan, dan gangguan layanan tidak dihitung.")
+    catatan = ("Waktu di bus dari jadwal GTFS yang dikoreksi, waktu tunggu dikira dari seringnya bus lewat menurut "
+               "jadwal saat ini; kemacetan dan gangguan layanan tidak dihitung.")
     return {"asal": nama_a, "tujuan": nama_b, "pilihan": pilihan, "catatan": catatan,
             "teks": "\n".join(bagian), "peta": peta}
