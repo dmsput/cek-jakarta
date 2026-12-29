@@ -124,6 +124,11 @@
       #kanan > * { pointer-events: auto; }
       #kanan:has([open]) { z-index: 4; }
       #cari { top: 56px; width: calc(100% - 70px); }
+      /* Kartu kamera terlalu tinggi untuk menempel di titiknya; di HP dipasang di atas layar. */
+      .maplibregl-popup.kartu-kamera { transform: none !important; top: 56px; left: 8px; right: 8px; max-width: none !important; z-index: 6; }
+      .kartu-kamera .maplibregl-popup-tip { display: none; }
+      .kartu-kamera .maplibregl-popup-content { max-height: calc(100vh - 80px); overflow: auto; }
+      .kartu-kamera .siaran { width: auto; }
     }
     /* HP: hasil dan chat menumpuk sebagai panel bawah, jadi tidak saling menimpa dan peta tetap terlihat di atas. */
     @media (max-width: 600px) {
@@ -366,6 +371,7 @@
         const isi = unsur("div", null);
         unsur("strong", p.nama, isi);
         unsur("div", "Rute: " + p.rute, isi);
+        tombolKamera(isi, e.features[0].geometry.coordinates, p.nama);
         bukaPopup(e.features[0].geometry.coordinates, isi);
       });
       peta.addSource("area", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -387,6 +393,7 @@
         const isi = unsur("div", null);
         unsur("strong", p.nama, isi);
         unsur("div", p.ket, isi);
+        if (p.halte) tombolKamera(isi, e.features[0].geometry.coordinates, p.nama);
         bukaPopup(e.features[0].geometry.coordinates, isi);
       });
       peta.on("mouseenter", "titik", () => peta.getCanvas().style.cursor = "pointer");
@@ -544,7 +551,7 @@
     function gambarTitik(daftar, batas) {
       peta.getSource("titik").setData({ type: "FeatureCollection", features: daftar.map((x) => ({
         type: "Feature", geometry: { type: "Point", coordinates: x.ll },
-        properties: { nama: x.nama, ket: x.ket || "", warna: x.warna || "#0b3d5c", cari: x.cari || "", besar: !!x.besar } })) });
+        properties: { nama: x.nama, ket: x.ket || "", warna: x.warna || "#0b3d5c", cari: x.cari || "", besar: !!x.besar, halte: !!x.halte } })) });
       peta.setFilter("titik", null);
       tampak("titik");
       daftar.forEach((x) => batas.extend(x.ll));
@@ -759,6 +766,7 @@
           const isi = unsur("div", null);
           unsur("strong", p.nama, isi);
           unsur("div", id === "lp-halte" ? "Rute: " + p.rute : p.ket, isi);
+          if (id === "lp-halte") tombolKamera(isi, [lng, lat], p.nama);
           tombolCek(isi, { lng, lat }, p.nama);
           bukaPopup([lng, lat], isi);
         });
@@ -884,6 +892,30 @@
       return g.getImageData(0, 0, 56, 56);
     }
 
+    // Kamera jalan terdekat dari satu halte. Hanya JakCCTV: kamera tol bukan di jalan bus kota, dan
+    // posisinya bisa meleset sampai kilometeran.
+    let kameraJalan = [];
+    const JARAK_KAMERA = 500;   // meter
+    function tombolKamera(isi, [lon, lat], halte) {
+      if (!kameraJalan.length) return;
+      let dekat = null;
+      for (const k of kameraJalan) {
+        const m = Math.hypot((k.ll[0] - lon) * 110600, (k.ll[1] - lat) * 110900);
+        if (m <= JARAK_KAMERA && (!dekat || m < dekat.m)) dekat = { k, m };
+      }
+      if (!dekat) return void unsur("small", `Belum ada kamera jalan dalam ${JARAK_KAMERA} m.`, unsur("div", null, isi));
+      const jauh = Math.max(10, Math.round(dekat.m / 10) * 10);
+      const b = unsur("button", `📹 Kamera jalan terdekat (±${jauh} m)`, unsur("div", null, isi));
+      b.type = "button";
+      b.onclick = () => {
+        const kartu = isiKamera(dekat.k);
+        unsur("small", `Kamera jalan, bukan kamera di dalam halte. ±${jauh} m dari halte ${halte}.`, kartu.isi);
+        bukaPopup([lon, lat], kartu.isi, { maxWidth: "310px", className: "kartu-kamera" });
+        popup.on("close", stopSiaran);
+        kartu.putar();
+      };
+    }
+
     async function siapkanCctv() {
       const kotak = document.getElementById("cctv");
       let kamera;
@@ -892,6 +924,7 @@
         if (!res.ok) return;
         kamera = await res.json();
       } catch { return; }
+      kameraJalan = kamera.filter((k) => k.ll && k.sumber === "JakCCTV" && k.akurasi === "jalan");
       const geo = (daftar) => titikGeo(daftar.filter((k) => k.ll));
       const LAPIS = ["cctv-kelompok", "cctv-jumlah", "cctv"];
       const sembunyi = { visibility: "none" };
@@ -950,7 +983,7 @@
       });
       peta.on("click", "cctv", (e) => {
         const kartu = isiKamera(kamera[e.features[0].properties.i]);
-        bukaPopup(e.features[0].geometry.coordinates, kartu.isi, { maxWidth: "310px" });
+        bukaPopup(e.features[0].geometry.coordinates, kartu.isi, { maxWidth: "310px", className: "kartu-kamera" });
         popup.on("close", stopSiaran);
         kartu.putar();
       });
@@ -1228,7 +1261,7 @@
 
         if (h.peta.garis.length) gambarRute(h.peta.garis, ["#c92a2a"], 2);
         gambarTitik(h.peta.titik.map((x) => ({ ll: x.ll, nama: x.nama, ket: "Rute: " + x.rute,
-          warna: x.brt ? "#c92a2a" : "#0b3d5c", cari: `,${x.rute.replaceAll(" ", "")},` })), batas);
+          warna: x.brt ? "#c92a2a" : "#0b3d5c", cari: `,${x.rute.replaceAll(" ", "")},`, halte: true })), batas);
         h.peta.garis.flat().forEach((ll) => batas.extend(ll));
       },
 
@@ -1255,7 +1288,7 @@
           h.peta.area.flat().forEach((ll) => batas.extend(ll));
         }
         penandaAsal(h.peta.asal, batas);
-        gambarTitik(h.dekat.map((x) => ({ ll: x.ll, nama: x.nama, ket: x.apa, warna: x.warna })), batas);
+        gambarTitik(h.dekat.map((x) => ({ ll: x.ll, nama: x.nama, ket: x.apa, warna: x.warna, halte: x.apa.startsWith("Halte") })), batas);
       },
 
       fasilitas(h, kotak, batas) {
@@ -1330,7 +1363,7 @@
           unsur("small", `Rute ${x.rute}`, li);
         });
         unsur("small", h.catatan, kotak);
-        gambarTitik(h.peta.titik, batas);
+        gambarTitik(h.peta.titik.map((x) => ({ ...x, halte: true })), batas);
       },
 
       gempa(h, kotak, batas) {
