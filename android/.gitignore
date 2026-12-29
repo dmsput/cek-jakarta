@@ -1,0 +1,11 @@
+# Dibuat di komputer masing-masing; berisi alamat, kunci, atau hasil bangun. Jangan diterbitkan.
+alat/
+keluar/
+*.apk
+*.idsig
+kunci.jks
+kunci.sandi
+penerus.key
+wifi.json
+res/raw/
+res/values/strings.xml

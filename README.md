@@ -99,7 +99,7 @@ Belum diperiksa: menit tiba pada tampilan ini belum dicocokkan di lapangan, jam 
 
 ![Empat layar ukuran HP: peta dengan chat, bus di Koridor 1, daftar halte dengan perkiraan menit, dan jawaban chat](docs/uji-hp.png)
 
-Gambar ini dari **simulasi layar HP** (393×852, layar sentuh) di browser, belum dari HP asli. Aplikasi Android yang dipakai pribadi hanya membungkus halaman web ini dan tidak ada di repo.
+Gambar ini dari **simulasi layar HP** (393×852, layar sentuh) di browser, belum dari HP asli. Aplikasi Android-nya hanya membungkus halaman web ini; kodenya dan cara membuat APK ada di [android/](android/README.md).
 
 Yang lolos di simulasi: peta terbuka, menyentuh garis koridor, menyentuh satu bus, bertanya lewat chat, tombol lokasi saya, dan memutar video CCTV. Satu masalah ditemukan dan sudah diperbaiki: saat panel CCTV dibuka, kotak cuaca terdorong keluar layar dan kotak pencarian menutupi pilihan ruas.
 
